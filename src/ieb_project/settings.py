@@ -68,6 +68,7 @@ AUTHENTICATION_BACKENDS = [
 ]
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/ieb/'
+ACCOUNT_LOGOUT_REDIRECT_URL = '/accounts/login/'
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},

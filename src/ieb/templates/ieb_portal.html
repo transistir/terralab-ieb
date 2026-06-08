@@ -1,0 +1,69 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal IEB</title>
+  <link rel="stylesheet" href="{% static 'ieb/css/estilo.css' %}">
+  <style>
+    body { background: #f5f5f5; margin: 0; padding: 0; color: #333; }
+    .ieb-portal-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 2rem; background: #fff; border-bottom: 1px solid #e5e5e5; }
+    .ieb-portal-header h1 { margin: 0; text-align: left; }
+    .ieb-portal-user { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+    .ieb-portal-main { padding: 2rem; }
+    .ieb-portal-grid { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .ieb-portal-card { padding: 1.5rem; border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .ieb-portal-card h2 { margin-top: 0; color: #d26b16; }
+    .ieb-portal-card a { color: #894309; font-weight: bold; }
+    .ieb-portal-muted { color: #666; font-size: .95rem; }
+    .ieb-portal-actions { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <header class="ieb-portal-header">
+    <h1>Portal IEB</h1>
+    <div class="ieb-portal-user">
+      <span>Olá, {{ user.get_full_name|default:user.username }}</span>
+      <form method="post" action="{% url 'account_logout' %}">
+        {% csrf_token %}
+        <button type="submit">Sair</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="ieb-portal-main">
+    <div class="ieb-portal-grid">
+      <article class="ieb-portal-card">
+        <h2>Formulário Danida</h2>
+        <p>Registre atividades executadas no projeto Danida.</p>
+        <p class="ieb-portal-actions">
+          <a href="{% url 'atividade_registro_v2' %}">Abrir formulário</a>
+        </p>
+      </article>
+
+      <article class="ieb-portal-card">
+        <h2>Dashboard</h2>
+        <p>Visualize indicadores, metas e registros do projeto.</p>
+        <ul>
+          <li><a href="{% url 'dash_danida' %}">Painel Danida</a></li>
+          <li><a href="{% url 'monitoramento_registros' %}">Registros</a>: {{ total_registros }}</li>
+          <li><a href="{% url 'monitoramento_metas' %}">Metas institucionais</a>: {{ total_metas }}</li>
+          <li>Metas por financiador: {{ total_metas_financiador }}</li>
+        </ul>
+      </article>
+
+      <article class="ieb-portal-card">
+        <!-- TODO(F1-revisao): reavaliar exposição de /admin/ quando a matriz
+             de permissões/autenticação (P8/E1) estiver definida. Por decisão
+             Q3, este link provisório aparece para qualquer usuário logado; o
+             Django admin continua restringindo acesso efetivo a staff. -->
+        <h2>Administração</h2>
+        <p>Acesso provisório ao painel administrativo do Django.</p>
+        <p class="ieb-portal-muted">Usuários sem permissão serão tratados pelo fluxo nativo do admin.</p>
+        <p class="ieb-portal-actions"><a href="/admin/">Abrir administração</a></p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

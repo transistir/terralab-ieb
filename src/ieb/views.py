@@ -1285,6 +1285,20 @@ def dash_danida_view(request):
 
 
 @login_required
+def ieb_index_view(request):
+    """Portal inicial do IEB — ponto de entrada autenticado em /ieb/."""
+    total_registros = AtividadeRegistro.objects.count()
+    total_metas = Meta.objects.count()
+    total_metas_financiador = MetaFinanciador.objects.count()
+    context = {
+        'total_registros': total_registros,
+        'total_metas': total_metas,
+        'total_metas_financiador': total_metas_financiador,
+    }
+    return render(request, 'ieb_portal.html', context)
+
+
+@login_required
 def monitoramento_registros_view(request):
     """Listagem de AtividadeRegistro com filtros por programa, projeto, atividade e data."""
     qs = AtividadeRegistro.objects.select_related(

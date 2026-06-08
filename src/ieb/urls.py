@@ -5,6 +5,7 @@ from .views import atividade_registro_view, atividade_registro_view_v2, load_com
 from . import views 
 
 urlpatterns = [
+    path('', views.ieb_index_view, name='ieb_index'),
     path('atividade_registro/', atividade_registro_view, name='atividade_registro'),
     path('atividade_registro/v2/', atividade_registro_view_v2, name='atividade_registro_v2'),
     path('ajax/load-componentes/', load_componentes, name='load_componentes'),
