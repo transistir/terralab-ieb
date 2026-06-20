@@ -5,16 +5,9 @@ W1-T1: @csrf_exempt removido → views agora exigem CSRF token
 W1-T2: @login_required adicionado → GET sem autenticação redireciona para login
 W1-T3: Parâmetros None/inválidos nos load_* retornam [] em vez de 500
 W1-T4: atualizar_estado_contrato é staff-only
-
-Movido de tests_seguranca.py → tests/test_seguranca.py (Issue #6).
-Path de views.py ajustado para refletir o novo diretório.
 """
 
-
-
 import os
-from pathlib import Path
-
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -34,11 +27,10 @@ class W1T1_CsrfRemovedTests(TestCase):
         cls.user = User.objects.create_user(username='testuser', password='pass123')
 
     def test_sem_csrf_exempt_no_source(self):
-        """Nenhuma view em views/ tem @csrf_exempt (só o import)."""
-        views_dir = Path(__file__).resolve().parents[1] / 'views'
-        content = ''
-        for py_file in views_dir.glob('*.py'):
-            content += py_file.read_text()
+        """Nenhuma view em views.py tem @csrf_exempt (só o import)."""
+        views_path = os.path.join(os.path.dirname(__file__), 'views.py')
+        with open(views_path) as f:
+            content = f.read()
         # Contar ocorrências de @csrf_exempt
         count = content.count('@csrf_exempt')
         self.assertEqual(count, 0, f"Esperava 0 @csrf_exempt, encontrou {count}")
