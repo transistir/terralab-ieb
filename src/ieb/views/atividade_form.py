@@ -177,8 +177,8 @@ def _atividade_registro_process(request, template='atividade_registro_form.html'
         if submit_action == 'salvar_rascunho':
             return _salvar_rascunho(request, form, template)
 
-        # Demais caminhos: validação completa
-        if submit_action in ('finalizar', ''):
+        # Demais caminhos: validação completa (só em "finalizar" explícito)
+        if submit_action == 'finalizar':
             _validar_campos_obrigatorios_finalizacao(form)
 
         if form.is_valid():

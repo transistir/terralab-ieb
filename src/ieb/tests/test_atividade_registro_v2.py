@@ -187,6 +187,7 @@ class AtividadeRegistroV2SmokeDataTest(TestCase):
         equipe_projeto = EquipeProjeto.objects.filter(projeto=projeto).first()
 
         payload = {
+            'submit_action': 'finalizar',
             'projeto': projeto.pk,
             'componente': componente.pk,
             'atividade': atividade.pk,

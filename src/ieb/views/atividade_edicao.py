@@ -87,8 +87,8 @@ def atividade_registro_editar_view(request, pk):
                 request, form, instance, bound_state=bound_state
             )
 
-        # Finalizar (ou vazio): validação completa
-        if submit_action in ('finalizar', ''):
+        # Finalizar: validação completa (só em "finalizar" explícito)
+        if submit_action == 'finalizar':
             _validar_campos_obrigatorios_finalizacao(form)
 
         if form.is_valid():
