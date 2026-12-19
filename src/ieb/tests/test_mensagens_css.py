@@ -1,8 +1,6 @@
 """Issue #69 — contrato de valores do mensagens.css e paridade com form_v2.css.
 
-Cobre T11 e T12 do plano (/tmp/plan-69.md §3 + /tmp/plan-69-v2.md §3).
-Etapa RED: `mensagens.css` ainda não existe (criado no Dispatch 2).
-SimpleTestCase: não usa banco.
+Cobre T11 e T12. SimpleTestCase: não usa banco.
 """
 import re
 from pathlib import Path

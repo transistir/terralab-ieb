@@ -1,10 +1,8 @@
-"""Issue #69 — mensagens do Django no detalhe e no portal (etapa RED).
+"""Issue #69 — mensagens do Django no detalhe e no portal.
 
-Cobre T1–T10 e T13–T15 do plano (/tmp/plan-69.md §3 + /tmp/plan-69-v2.md §3).
-O detalhe e o portal hoje NÃO iteram `messages`, então as asserções RED
-falham antes do partial `includes/mensagens.html` + `mensagens.css` (Dispatch 2).
-T10, T13 e T15 são guardas do form v2 (bloco inline intocado) e passam
-antes e depois do código.
+Cobre T1–T10 e T13–T15: detalhe e portal renderizam `messages` via
+`includes/mensagens.html` + `mensagens.css`; T10, T13 e T15 são guardas
+do form v2 (bloco inline intocado).
 """
 import json
 import os
@@ -189,8 +187,8 @@ class MensagensTemplatesTest(TestCase):
     def test_mensagem_do_detalhe_nao_vaza_para_o_form_v2(self):
         """T7 (critério 8): mensagem consumida no detalhe não vaza para o form v2.
 
-        RED: hoje o detalhe não itera messages, a mensagem fica represada no
-        cookie e o form v2 a exibe fora de contexto.
+        A mensagem é exibida e consumida no detalhe; abrir o form v2 em
+        seguida não pode exibir a mensagem fora de contexto.
         """
         self.client.force_login(self.autor)
         payload = self._payload_valido()
