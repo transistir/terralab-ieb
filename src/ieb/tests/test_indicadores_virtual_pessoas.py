@@ -16,6 +16,7 @@ from ieb.models import (
     Indicador,
     Instituicao,
     Meta,
+    Organizacoes,
     Projeto,
     ProjetoIndicador,
 )
@@ -83,6 +84,30 @@ class BoundStatePessoasVirtualTest(TestCase):
         self.assertIn('indicadores_-999_mulheres', valores)
         self.assertNotIn('indicadores_None_total_pessoas', valores)
         self.assertEqual(valores['indicadores_-999_total_pessoas'], 55)
+
+    def test_bound_state_prefix_none_para_organizacoes_orfa(self):
+        """Organizacoes órfã (ambas FKs nulas — dado inválido herdado) deve
+        gerar chaves `indicadores_None_*`. Caracterização do caminho órfão
+        do _prefix (issue #66): -999 é exclusivo de Pessoas."""
+        proj, comp, atv = _projeto_com_atividade_sem_pessoas()
+        u = _usuario()
+        registro = AtividadeRegistro.objects.create(
+            projeto=proj, componente=comp, atividade=atv, usuario=u,
+            status='rascunho',
+            descricao='descricao longa o suficiente para o teste passar ' * 3,
+            local='X', data_inicio='2026-01-01', data_final='2026-01-02',
+        )
+        Organizacoes.objects.create(
+            atividade_registro=registro,
+            indicador=None,
+            indicador_financiador=None,
+            total_organizacoes=7,
+        )
+        state = _build_bound_state_from_instance(registro)
+        valores = state['indicadores_valores']
+        self.assertIn('indicadores_None_total_organizacoes', valores)
+        self.assertEqual(valores['indicadores_None_total_organizacoes'], 7)
+        self.assertNotIn('indicadores_-999_total_organizacoes', valores)
 
 
 class LoadIndicadoresVirtualTest(TestCase):
