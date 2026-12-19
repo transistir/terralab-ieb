@@ -303,6 +303,9 @@ class AtividadeRegistroAdmin(admin.ModelAdmin):
                     'status', 'usuario_display', 'finalizado_em', 'deleted_at')
     list_filter = ('status', 'deleted_at', 'usuario')
     actions = ['restore_selected']
+    # Issue #68: o marcador garante a idempotência da notificação — o admin
+    # só exibe, não permite editar (a edição à mão quebraria a regra).
+    readonly_fields = ('notificacao_enviada_em',)
 
     @admin.display(description='Autor', ordering='usuario')
     def usuario_display(self, obj):

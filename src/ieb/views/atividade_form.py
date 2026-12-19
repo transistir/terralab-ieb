@@ -170,7 +170,6 @@ def _validar_usuario_pode_criar_no_projeto(form, user):
 
 def _atividade_registro_process(request, template='atividade_registro_form.html'):
     from .atividade_indicadores import _processar_indicadores
-    from .helpers import enviar_email_notificacao
     sem_equipe_response = _render_sem_equipe_response(request)
     if sem_equipe_response is not None:
         return sem_equipe_response
@@ -209,7 +208,6 @@ def _atividade_registro_process(request, template='atividade_registro_form.html'
 
                 erros_pessoas = _processar_indicadores(atividade_registro, request.POST)
 
-                email_organizacao = form.cleaned_data.get('email_organizacao')
                 if erros_pessoas and submit_action == 'finalizar':
                     transaction.set_rollback(True)
 
@@ -219,10 +217,8 @@ def _atividade_registro_process(request, template='atividade_registro_form.html'
                     messages.error(request, e['erro'])
                 erros_fields = _build_erros_fields_pessoas(erros_pessoas)
             else:
-                try:
-                    enviar_email_notificacao(atividade_registro.id, email_organizacao)
-                except Exception as e:
-                    print(f"Aviso: falha ao enviar e-mail de notificação: {e}")
+                # Issue #68 (D4): a notificação sai só na passagem a
+                # finalizado, via on_commit agendado por finalizar().
                 messages.success(request, 'Registro de atividade salvo com sucesso!')
                 return redirect('atividade_registro_detalhe', pk=atividade_registro.pk)
         else:
