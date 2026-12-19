@@ -15,6 +15,7 @@ from .views import (
     adicionar_modelo, apresentacao_moore, monitoramento_registros_view,
     monitoramento_metas_view, dash_danida_view,
     meus_rascunhos_view,
+    midia_foto, midia_foto_miniatura, midia_lista_presenca,
 )
 from . import views
 
@@ -40,6 +41,10 @@ urlpatterns = [
     path('load_indicadores/', load_indicadores, name='load_indicadores'),
     path('ajax/load-tis/', load_tis, name='load_tis'),
     path('atividade/<int:pk>/', atividade_registro_detalhe_view, name='atividade_registro_detalhe'),
+    # Issue #63 (63.1): mídia protegida — anexos só pela view autenticada
+    path('midia/foto/<int:pk>/', midia_foto, name='midia_foto'),
+    path('midia/foto/<int:pk>/miniatura/', midia_foto_miniatura, name='midia_foto_miniatura'),
+    path('midia/lista-presenca/<int:pk>/', midia_lista_presenca, name='midia_lista_presenca'),
     path('teste_parcerias/', teste_parcerias_view, name='teste_parcerias'),
     path('adicionar_parceria/', adicionar_parceria, name='adicionar_parceria'),
     path('adicionar_produto/', adicionar_produto, name='adicionar_produto'),

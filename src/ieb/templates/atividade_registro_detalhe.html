@@ -59,12 +59,16 @@
   <div class="card-body">
     <p class="description-text">{{ atividade_registro.descricao }}</p>
 
+    {% if tem_anexos_ocultos %}
+    <p class="muted">As fotos e listas de presença deste registro ficam visíveis apenas para a equipe do projeto e administradores.</p>
+    {% endif %}
+
     {% if fotos %}
     <h3 class="subsection-title">Fotos ({{ fotos|length }})</h3>
     <div class="photo-grid">
       {% for foto in fotos %}
-      <div class="photo-thumb" onclick="openLightbox('{{ foto.foto.url }}')">
-        <img src="{{ foto.foto_thumbnail.url|default:foto.foto.url }}" alt="Foto {{ forloop.counter }}">
+      <div class="photo-thumb" onclick="openLightbox('{% url 'midia_foto' foto.pk %}')">
+        <img src="{% url 'midia_foto_miniatura' foto.pk %}" alt="Foto {{ forloop.counter }}">
       </div>
       {% endfor %}
     </div>
@@ -75,8 +79,11 @@
     <div class="photo-grid">
       {% for l in listas_presenca %}
       <div class="photo-thumb pdf-thumb">
-        <a href="{{ l.arquivo.url }}" target="_blank" title="Abrir lista de presença">
-          <embed src="{{ l.arquivo.url }}#toolbar=0&navpanes=0&scrollbar=0" type="application/pdf">
+        <a href="{% url 'midia_lista_presenca' l.pk %}" target="_blank" title="Abrir lista de presença">
+          {# Issue #63 (63.1): embed só para PDF — outro tipo sai como attachment e não pode renderizar inline #}
+          {% if l.arquivo.name|lower|slice:"-4:" == '.pdf' %}
+          <embed src="{% url 'midia_lista_presenca' l.pk %}#toolbar=0&navpanes=0&scrollbar=0" type="application/pdf">
+          {% endif %}
         </a>
         <span class="pdf-label">{{ l.arquivo.name|slice:"20:" }}</span>
       </div>

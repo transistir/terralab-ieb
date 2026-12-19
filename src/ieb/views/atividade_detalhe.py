@@ -20,7 +20,7 @@ from ..models import (
     Mobilizados,
     AtividadeRegistroModelo,
 )
-from ..utils.permissoes import user_pode_ver_registro
+from ..utils.permissoes import user_pode_ver_anexos, user_pode_ver_registro
 
 __all__ = [
     'atividade_registro_detalhe_view',
@@ -39,10 +39,19 @@ def atividade_registro_detalhe_view(request, pk):
             'Você não tem permissão para visualizar este registro.'
         )
 
+    # Issue #63 (63.1): anexos seguem a regra provisória de mídia — quem
+    # não pode vê-los não recebe nem os objetos (nem os nomes de arquivo)
+    # e leva um aviso, mas continua vendo o resto do registro.
+    pode_ver_anexos = user_pode_ver_anexos(request.user, atividade_registro)
+    fotos = atividade_registro.fotos_set.all()
+    listas_presenca = atividade_registro.listas_presenca_set.all()
     return render(request, 'atividade_registro_detalhe.html', {
         'atividade_registro': atividade_registro,
-        'fotos': atividade_registro.fotos_set.all(),
-        'listas_presenca': atividade_registro.listas_presenca_set.all(),
+        'fotos': fotos if pode_ver_anexos else fotos.none(),
+        'listas_presenca': (
+            listas_presenca if pode_ver_anexos else listas_presenca.none()),
+        'tem_anexos_ocultos': not pode_ver_anexos and (
+            fotos.exists() or listas_presenca.exists()),
         'pessoas': Pessoas.objects.filter(atividade_registro=atividade_registro),
         'organizacoes': Organizacoes.objects.filter(atividade_registro=atividade_registro),
         'area': Area.objects.filter(atividade_registro=atividade_registro),

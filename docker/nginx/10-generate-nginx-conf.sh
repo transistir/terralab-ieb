@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-CONF_FILE=/etc/nginx/conf.d/default.conf
+CONF_FILE="${NGINX_CONF_FILE:-/etc/nginx/conf.d/default.conf}"
 SERVER_NAME="${NGINX_SERVER_NAME:-${DOMAIN:-_}}"
 CLIENT_MAX_BODY_SIZE="${NGINX_CLIENT_MAX_BODY_SIZE:-50M}"
 PROXY_READ_TIMEOUT="${NGINX_PROXY_READ_TIMEOUT:-120s}"
@@ -11,7 +11,7 @@ SSL_SESSION_TIMEOUT="${NGINX_SSL_SESSION_TIMEOUT:-1d}"
 SSL_CERTIFICATE="${SSL_CERTIFICATE:-/etc/letsencrypt/live/${DOMAIN}/fullchain.pem}"
 SSL_CERTIFICATE_KEY="${SSL_CERTIFICATE_KEY:-/etc/letsencrypt/live/${DOMAIN}/privkey.pem}"
 
-mkdir -p /etc/nginx/conf.d
+mkdir -p "$(dirname "$CONF_FILE")"
 
 if [ "$TLS_DEV_MODE" = "True" ] || [ "$TLS_DEV_MODE" = "true" ] || [ "$TLS_DEV_MODE" = "1" ]; then
     cat > "$CONF_FILE" <<EOF
@@ -31,9 +31,9 @@ server {
         expires 30d;
     }
 
-    location /media/ {
-        alias /app/media/;
-        expires 7d;
+    # Issue #63 (63.1): midia so pela view autenticada /ieb/midia/...
+    location ^~ /media/ {
+        return 404;
     }
 
     location / {
@@ -86,9 +86,9 @@ server {
         expires 30d;
     }
 
-    location /media/ {
-        alias /app/media/;
-        expires 7d;
+    # Issue #63 (63.1): midia so pela view autenticada /ieb/midia/...
+    location ^~ /media/ {
+        return 404;
     }
 
     location / {
@@ -120,9 +120,9 @@ server {
         expires 30d;
     }
 
-    location /media/ {
-        alias /app/media/;
-        expires 7d;
+    # Issue #63 (63.1): midia so pela view autenticada /ieb/midia/...
+    location ^~ /media/ {
+        return 404;
     }
 
     location / {
