@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
 from django.utils import timezone
 from PIL import Image
@@ -71,6 +71,12 @@ class AtividadeRegistro(models.Model):
         db_index=True,
     )
     finalizado_em = models.DateTimeField(null=True, blank=True)
+    # Issue #68: marca o envio da notificação de finalização. Não é zerado em
+    # reabrir() — garante no máximo um envio bem-sucedido por registro.
+    notificacao_enviada_em = models.DateTimeField(
+        null=True, blank=True,
+        verbose_name='Notificação de finalização enviada em',
+    )
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     objects = AtividadeRegistroAtivoManager()
@@ -105,11 +111,25 @@ class AtividadeRegistro(models.Model):
         return self.deleted_at is not None
 
     def finalizar(self):
+        """Finaliza e agenda a notificação para depois do commit (Issue #68).
+
+        Regra única para form, rota dedicada e edição. Rollback descarta o
+        callback; a idempotência fica em notificar_finalizacao().
+        """
         self.status = self.STATUS_FINALIZADO
         self.finalizado_em = timezone.now()
         self.save(update_fields=['status', 'finalizado_em'])
+        registro_id = self.pk
+        transaction.on_commit(
+            lambda: _notificar_finalizacao(registro_id), robust=True,
+        )
 
     def reabrir(self):
+        """Reabre como rascunho.
+
+        Não zera `notificacao_enviada_em` (Issue #68, §B do plano: reabrir +
+        finalizar de novo não reenvia uma notificação já enviada com sucesso).
+        """
         self.status = self.STATUS_RASCUNHO
         self.finalizado_em = None
         self.save(update_fields=['status', 'finalizado_em'])
@@ -121,6 +141,12 @@ class AtividadeRegistro(models.Model):
     def restore(self):
         self.deleted_at = None
         self.save(update_fields=['deleted_at'])
+
+
+def _notificar_finalizacao(registro_id):
+    # Import tardio: helpers_notificacao importa ..models (evita ciclo no load).
+    from .views.helpers_notificacao import notificar_finalizacao
+    notificar_finalizacao(registro_id)
 
 
 class AtividadeRegistroFoto(models.Model):

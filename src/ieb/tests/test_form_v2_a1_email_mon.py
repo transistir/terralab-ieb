@@ -71,18 +71,26 @@ class EmailFinalizarA1Test(TestCase):
                 self.assertEqual(r.status_code, 302)
 
     def test_rascunho_nao_envia_email(self):
-        """T7: salvar_rascunho NÃO envia email (T3 + T7)."""
+        """T7: salvar_rascunho NÃO envia email (T3 + T7).
+
+        Issue #68: o alvo do patch passa a ser o binding novo
+        (helpers_notificacao) e o POST é envolvido em
+        captureOnCommitCallbacks para executar callbacks de on_commit.
+        """
         from unittest.mock import patch
-        with patch('ieb.views.helpers.enviar_email_notificacao') as mock_email:
+        with patch(
+            'ieb.views.helpers_notificacao.enviar_email_notificacao'
+        ) as mock_email:
             payload = {
                 'projeto': str(self.projeto.pk),
                 'submit_action': 'salvar_rascunho',
             }
             self.client.force_login(self.user)
-            r = self.client.post(
-                reverse('atividade_registro_v2'),
-                data=payload, HTTP_HOST='localhost',
-            )
+            with self.captureOnCommitCallbacks(execute=True):
+                r = self.client.post(
+                    reverse('atividade_registro_v2'),
+                    data=payload, HTTP_HOST='localhost',
+                )
             mock_email.assert_not_called()
 
 

@@ -73,6 +73,11 @@ def atividade_registro_editar_view(request, pk):
                     instance = form.save(commit=False)
                 except ValueError:
                     instance = _build_instance_from_form_data(form, registro.usuario or request.user)
+                    # Issue #68: rascunho reconstruído não pode apagar o
+                    # marcador de notificação já enviada (reabrir+finalizar
+                    # não duplica o e-mail).
+                    instance.notificacao_enviada_em = (
+                        registro.notificacao_enviada_em)
                 # F3 (A1 v2.1): garantir usuario apenas se NULL (registro legado).
                 # NÃO sobrescreve autor original — admin pode editar drafts
                 # de outros sem se tornar o novo autor.

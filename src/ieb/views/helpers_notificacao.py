@@ -1,11 +1,13 @@
 """Notificação por e-mail: gerar PDF do relatório e enviar para destinatários."""
 
+import logging
 import unicodedata
 import re
 
 from django.core.mail import EmailMessage
 from django.core.mail.backends.smtp import EmailBackend
 from django.conf import settings
+from django.utils import timezone
 
 from ..models import (
     AtividadeRegistro, AtividadeRegistroModelo,
@@ -13,6 +15,8 @@ from ..models import (
     Fundo, Parcerias, Planos, Produtos, Contratos, Leis, Mobilizados,
 )
 from .helpers_utils import gerar_pdf
+
+logger = logging.getLogger(__name__)
 
 
 def enviar_email_notificacao(atividade_registro_id, email_organizacao):
@@ -40,8 +44,7 @@ def enviar_email_notificacao(atividade_registro_id, email_organizacao):
     pdf_content = gerar_pdf('atividade_registro_pdf.html', pdf_context)
 
     if pdf_content is None:
-        print("Erro ao gerar o PDF do relatório.")
-        return
+        raise RuntimeError('Erro ao gerar o PDF do relatório.')
 
     backend = EmailBackend(
         host=settings.EMAIL_HOST,
@@ -93,8 +96,63 @@ def enviar_email_notificacao(atividade_registro_id, email_organizacao):
     if ar.subatividade:
         partes.append(_slug(ar.subatividade.codigo))
     partes.append(ar.data_inicio.strftime('%Y%m%d'))
-    partes.append(_slug(ar.equipe_projeto.equipe.nome))
+    # Issue #68 (§C): equipe_projeto é nullable — sem equipe, o segmento da
+    # equipe sai do nome do PDF em vez de quebrar o envio.
+    if ar.equipe_projeto_id:
+        partes.append(_slug(ar.equipe_projeto.equipe.nome))
     pdf_filename = '_'.join(partes) + '.pdf'
 
     email.attach(pdf_filename, pdf_content, 'application/pdf')
     email.send()
+
+
+def _liberar_reserva(registro_id, marcado_em):
+    """Desfaz só a própria reserva (não apaga a de outra execução)."""
+    AtividadeRegistro.all_objects.filter(
+        pk=registro_id, notificacao_enviada_em=marcado_em,
+    ).update(notificacao_enviada_em=None)
+
+
+def notificar_finalizacao(atividade_registro_id):
+    """Issue #68: no máximo 1 envio com sucesso por registro. Nunca propaga
+    exceção do envio nem da liberação. Chamada via on_commit por finalizar()."""
+    marcado_em = timezone.now()
+    reservado = AtividadeRegistro.objects.filter(
+        pk=atividade_registro_id,
+        status=AtividadeRegistro.STATUS_FINALIZADO,
+        notificacao_enviada_em__isnull=True,
+    ).update(notificacao_enviada_em=marcado_em)
+    if not reservado:
+        if not AtividadeRegistro.all_objects.filter(pk=atividade_registro_id).exists():
+            logger.warning(
+                'Notificação de finalização ignorada: registro pk=%s inexistente',
+                atividade_registro_id,
+            )
+        else:
+            logger.info(
+                'Notificação de finalização não enviada: registro pk=%s já '
+                'notificado, não finalizado ou descartado', atividade_registro_id,
+            )
+        return False
+    try:
+        email_organizacao = AtividadeRegistro.objects.values_list(
+            'email_organizacao', flat=True,
+        ).get(pk=atividade_registro_id)
+        enviar_email_notificacao(atividade_registro_id, email_organizacao)
+    except Exception:
+        logger.exception(
+            'Falha ao enviar notificação de finalização do registro pk=%s',
+            atividade_registro_id,
+        )
+        try:
+            _liberar_reserva(atividade_registro_id, marcado_em)
+        except Exception:
+            logger.exception(
+                'Falha ao liberar a reserva da notificação do registro pk=%s: '
+                'notificacao_enviada_em ficou preenchido sem envio; zerar '
+                'manualmente para permitir novo envio', atividade_registro_id,
+            )
+        return False
+    logger.info('Notificação de finalização enviada: registro pk=%s',
+                atividade_registro_id)
+    return True
