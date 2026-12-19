@@ -5,6 +5,7 @@ RED-c: T22–T25 e T27 afirmam comportamento que o código atual não tem
 `user_pode_ver_anexos` acontece dentro do teste (ImportError). T28 é
 guarda e passa hoje (plano v2 §5).
 """
+import re
 from pathlib import Path
 
 from django.core.files.base import ContentFile
@@ -73,7 +74,8 @@ class MidiaProtegidaDetalheTest(MidiaFixtureMixin, TestCase):
     # ─── T25: <embed> só para PDF ───
 
     def test_embed_so_para_pdf(self):
-        """T25: lista .html aparece só como link, sem <embed>."""
+        """T25: lista .html aparece só como link, sem <embed>, e o <a> tem
+        conteúdo textual visível (não é vazio)."""
         item = AtividadeRegistroListaPresenca(
             atividade_registro=self.finalizado)
         item.arquivo.save('x.html',
@@ -84,6 +86,12 @@ class MidiaProtegidaDetalheTest(MidiaFixtureMixin, TestCase):
         self.assertNotIn(f'{url_html}#toolbar=0', corpo)
         url_pdf = f'/ieb/midia/lista-presenca/{self.lista_fin.pk}/'
         self.assertIn(f'{url_pdf}#toolbar=0', corpo)  # PDF continua com embed
+        # o link da lista não-PDF tem texto dentro do <a>; pinado ao pk do
+        # item .html, pois `\S` casaria até com o `<` do <embed> no <a> do PDF
+        self.assertIsNotNone(
+            re.search(
+                rf'<a[^>]*href="[^"]*lista-presenca/{item.pk}/[^"]*"'
+                rf'[^>]*>\s*\S[^<]*</a>', corpo))
 
     # ─── T26: matriz da regra provisória (unitário) ───
 

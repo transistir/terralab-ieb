@@ -207,7 +207,13 @@ class MidiaFixtureMixin(TestCase):
 
     @staticmethod
     def _ler(resp):
-        """Consome `streaming_content` e fecha (FileResponse não tem .content)."""
+        """Consome `streaming_content` (FileResponse não tem .content).
+
+        Exaurir o iterador FECHA a resposta (wrapper `closeable_iterator`
+        do Django); fechar de novo refiriria `request_finished` e fechava
+        a conexão de banco dentro do bloco atômico do TestCase.
+        """
         dados = b''.join(resp.streaming_content)
-        resp.close()
+        if not resp.closed:
+            resp.close()
         return dados

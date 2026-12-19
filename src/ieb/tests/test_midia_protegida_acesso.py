@@ -4,6 +4,7 @@ Fase RED: as rotas não existem, então `reverse()` levanta NoReverseMatch
 dentro de cada teste (RED-a). Nenhum símbolo novo é importado no nível
 do módulo. Tabela §5 do plano v2.
 """
+import os
 from pathlib import Path
 
 from django.test import TestCase
@@ -57,6 +58,19 @@ class MidiaProtegidaAcessoTest(MidiaFixtureMixin, TestCase):
                     r = self.client.get(url)
                     self.assertEqual(r.status_code, 403)
                     self.assertIn('no-store', r.headers['Cache-Control'])
+
+    # ─── T34 novo: autorização vem ANTES da checagem do arquivo ───
+
+    def test_403_mesmo_com_arquivo_apagado(self):
+        """Sem papel + arquivo apagado do disco → 403 (não 404), com no-store."""
+        os.unlink(self.foto_fin.foto.path)
+        os.unlink(self.lista_fin.arquivo.path)
+        self.client.force_login(self.sem_papel)
+        for url in self._urls():
+            with self.subTest(url=url):
+                r = self.client.get(url)
+                self.assertEqual(r.status_code, 403)
+                self.assertIn('no-store', r.headers['Cache-Control'])
 
     # ─── T03 / T04: membro recebe bytes e cabeçalhos completos ───
 
@@ -176,14 +190,17 @@ class MidiaProtegidaAcessoTest(MidiaFixtureMixin, TestCase):
     # ─── T10: registro excluído → 404 até para admin ───
 
     def test_registro_excluido_404(self):
-        """T10: soft delete → 404 (pega o _base_manager do FK)."""
-        url = reverse('midia_foto', kwargs={'pk': self.foto_exc.pk})
+        """T10: soft delete → 404 nas 3 rotas (pega o _base_manager do FK)."""
+        urls = (self._url_foto(self.foto_exc),
+                self._url_miniatura(self.foto_exc),
+                self._url_lista(self.lista_exc))
         for usuario in (self.admin, self.membro):
             self.client.force_login(usuario)
-            with self.subTest(usuario=usuario.username):
-                r = self.client.get(url)
-                self.assertEqual(r.status_code, 404)
-                self.assertIn('no-store', r.headers['Cache-Control'])
+            for url in urls:
+                with self.subTest(usuario=usuario.username, url=url):
+                    r = self.client.get(url)
+                    self.assertEqual(r.status_code, 404)
+                    self.assertIn('no-store', r.headers['Cache-Control'])
 
     # ─── T21: reautorização a cada requisição (logout e revogação) ───
 

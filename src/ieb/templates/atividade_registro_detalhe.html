@@ -83,6 +83,8 @@
           {# Issue #63 (63.1): embed só para PDF — outro tipo sai como attachment e não pode renderizar inline #}
           {% if l.arquivo.name|lower|slice:"-4:" == '.pdf' %}
           <embed src="{% url 'midia_lista_presenca' l.pk %}#toolbar=0&navpanes=0&scrollbar=0" type="application/pdf">
+          {% else %}
+          Baixar arquivo
           {% endif %}
         </a>
         <span class="pdf-label">{{ l.arquivo.name|slice:"20:" }}</span>

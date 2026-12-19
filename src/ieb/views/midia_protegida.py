@@ -50,25 +50,6 @@ class _AnexoIndisponivel(Exception):
     """Sinaliza 404; a view captura e devolve HttpResponseNotFound."""
 
 
-class _RespostaArquivo(FileResponse):
-    """FileResponse com close() idempotente.
-
-    Fechar a MESMA resposta duas vezes (o client de teste fecha depois de
-    consumir `streaming_content`; alguns servidores WSGI também chamam
-    close() duas vezes) não deve refire `request_finished`: dentro de um
-    TestCase o `close_old_connections` da segunda chamada vê autocommit
-    divergente no bloco atômico corrente e fecha a conexão de banco,
-    quebrando as consultas seguintes. O primeiro close continua completo
-    (resource closers do arquivo e sinal); os seguintes são no-op.
-    """
-
-    def close(self):
-        if getattr(self, '_close_efetuada', False):
-            return
-        self._close_efetuada = True
-        super().close()
-
-
 def _dentro(base, alvo):
     """True se `alvo` está estritamente dentro de `base` (ambos realpath).
 
@@ -100,6 +81,7 @@ def _abrir_anexo(fieldfile):
       - componente final virou symlink depois da checagem → O_NOFOLLOW → 404
       - arquivo apagado entre checagem e open, diretório, sem permissão → 404
       - não é arquivo regular (fstat)           → 404
+      - OSError em fstat/fdopen                 → 404 (fd fechado uma vez)
     A troca de um diretório INTERMEDIÁRIO entre realpath e open fica fora
     do modelo de ameaça: exigiria escrita no volume de mídia.
     """
@@ -124,25 +106,36 @@ def _abrir_anexo(fieldfile):
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise _AnexoIndisponivel
-        return os.fdopen(fd, 'rb'), os.path.basename(nome)
-    except BaseException:
+        fh = os.fdopen(fd, 'rb')
+    except _AnexoIndisponivel:
         os.close(fd)
         raise
+    except OSError:
+        # fstat/fdopen falhou: o fd segue de nossa posse → fechar UMA vez.
+        os.close(fd)
+        raise _AnexoIndisponivel
+    # fdopen OK: a posse do fd passa ao arquivo — fechar de novo o fecharia
+    # duas vezes; o retorno está fora do try por isso.
+    return fh, os.path.basename(nome)
 
 
 def _responder(fieldfile):
-    """FileResponse: inline só para TIPOS_INLINE; attachment caso contrário.
+    """FileResponse: inline só para TIPOS_INLINE SEM encoding (v2 §2.3).
 
+    `mimetypes.guess_type` devolve (tipo, encoding): `x.jpg.gz` tem tipo
+    `image/jpeg` e encoding `gzip` — inline de bytes comprimidos seria
+    entregue crua e os navegadores a renderizam mal; qualquer encoding
+    (ou tipo fora de TIPOS_INLINE) vai como attachment + octet-stream.
     Propaga `_AnexoIndisponivel` — quem decide 404 ou o fallback da
     miniatura é `_atender`.
     """
     fh, nome = _abrir_anexo(fieldfile)
-    tipo, _encoding = mimetypes.guess_type(nome)
-    if tipo not in TIPOS_INLINE:
-        return _RespostaArquivo(
-            fh, as_attachment=True, filename=nome,
-            content_type='application/octet-stream')
-    return _RespostaArquivo(fh, filename=nome, content_type=tipo)
+    tipo, encoding = mimetypes.guess_type(nome)
+    if tipo in TIPOS_INLINE and encoding is None:
+        return FileResponse(fh, filename=nome, content_type=tipo)
+    return FileResponse(
+        fh, as_attachment=True, filename=nome,
+        content_type='application/octet-stream')
 
 
 def _carregar_anexo(model, pk):

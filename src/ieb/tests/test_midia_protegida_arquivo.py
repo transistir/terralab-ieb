@@ -160,6 +160,27 @@ class MidiaProtegidaArquivoTest(MidiaFixtureMixin, TestCase):
             self.assertEqual(
                 self.client.get(self._url_foto()).status_code, 404)
 
+    # ─── T33 novo: OSError em fstat/fdopen → 404, nunca 500 ───
+
+    def test_oserror_em_fstat_ou_fdopen_404(self):
+        """OSError em `os.fstat`/`os.fdopen` vira 404 com no-store (o fd
+        é fechado uma vez) — nunca 500 sem Cache-Control."""
+        self.client.force_login(self.membro)
+        import ieb.views.midia_protegida  # noqa: F401  (RED-a: módulo novo)
+        casos = (
+            ('fstat',
+             patch('ieb.views.midia_protegida.os.fstat',
+                   side_effect=OSError('fstat falhou'))),
+            ('fdopen',
+             patch('ieb.views.midia_protegida.os.fdopen',
+                   side_effect=OSError('fdopen falhou'))),
+        )
+        for caso, p in casos:
+            with self.subTest(caso=caso), p:
+                r = self.client.get(self._url_foto())
+                self.assertEqual(r.status_code, 404)
+                self.assertIn('no-store', r.headers['Cache-Control'])
+
     # ─── T18 (guarda): a URL nunca carrega caminho ───
 
     def test_rotas_nao_aceitam_caminho(self):
@@ -171,6 +192,28 @@ class MidiaProtegidaArquivoTest(MidiaFixtureMixin, TestCase):
                     '/media/%2e%2e/src/ieb_project/settings.py'):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
+
+    # ─── T32 novo: encoding (gzip) → attachment + octet-stream ───
+
+    def test_arquivo_com_encoding_vira_attachment(self):
+        """`.pdf.gz` e `.jpg.gz` têm encoding 'gzip' no guess_type → não são
+        inline mesmo com tipo base em TIPOS_INLINE: attachment + octet-stream."""
+        self.client.force_login(self.membro)
+        for nome, conteudo in (
+                ('x.pdf.gz', b'%PDF-1.4\n%% comprimido'),
+                ('x.jpg.gz', b'\xff\xd8\xff\xe0 comprimido')):
+            with self.subTest(nome=nome):
+                (self.media / 'fotos' / nome).write_bytes(conteudo)
+                AtividadeRegistroFoto.objects.filter(
+                    pk=self.foto_fin.pk).update(foto=f'fotos/{nome}')
+                r = self.client.get(self._url_foto())
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(self._ler(r), conteudo)
+                self.assertEqual(r.headers['Content-Type'],
+                                 'application/octet-stream')
+                self.assertTrue(
+                    r.headers['Content-Disposition'].startswith('attachment'))
+                self.assertIn('no-store', r.headers['Cache-Control'])
 
     # ─── T19: tipo perigoso vai como attachment ───
 
