@@ -93,16 +93,16 @@ class NotificacaoFinalizacaoCaminhosTest(NotificacaoFixtureMixin, TestCase):
         with self._mock_envio() as envio:
             with self.captureOnCommitCallbacks(execute=True):
                 self.client.post(self._url_finalizar(), HTTP_HOST='localhost')
-            # getattr: na fase RED o campo notificacao_enviada_em ainda
-            # não existe no model; a falha esperada é "0 chamadas" (RED-c).
-            marcador_antes = getattr(
-                self.rascunho, 'notificacao_enviada_em', None)
+            self.rascunho.refresh_from_db()
+            self.assertIsNotNone(self.rascunho.notificacao_enviada_em)
+            marcador = self.rascunho.notificacao_enviada_em
             r = self.client.post(self._url_reabrir(), HTTP_HOST='localhost')
             self.assertEqual(r.status_code, 302)
             self.rascunho.refresh_from_db()
             self.assertEqual(
                 self.rascunho.status, AtividadeRegistro.STATUS_RASCUNHO)
-            self.assertIsNone(marcador_antes)
+            self.assertEqual(
+                self.rascunho.notificacao_enviada_em, marcador)
             with self.captureOnCommitCallbacks(execute=True):
                 self.client.post(self._url_finalizar(), HTTP_HOST='localhost')
             self.assertEqual(envio.call_count, 1)
@@ -148,12 +148,12 @@ class NotificacaoFinalizacaoCaminhosTest(NotificacaoFixtureMixin, TestCase):
 
     def test_finalizacao_revertida_nao_notifica(self):
         """T9: set_rollback(True) descarta o callback agendado."""
-        self.client.force_login(self.autor)
         with self._mock_envio() as envio:
-            with self.captureOnCommitCallbacks(execute=True):
+            with self.captureOnCommitCallbacks(execute=True) as cbs:
                 with transaction.atomic():
                     self.rascunho.finalizar()
                     transaction.set_rollback(True)
+            self.assertEqual(len(cbs), 0)
             envio.assert_not_called()
         self.rascunho.refresh_from_db()
         self.assertEqual(

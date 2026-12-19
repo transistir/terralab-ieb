@@ -81,9 +81,10 @@ class NotificacaoFixtureMixin:
     def _mock_envio(self, **kwargs):
         """Um único MagicMock nos dois bindings de enviar_email_notificacao.
 
-        - ieb.views.helpers_notificacao.enviar_email_notificacao (novo caminho)
-        - ieb.views.helpers.enviar_email_notificacao (caminho antigo do form,
-          importado do hub dentro de _atividade_registro_process)
+        - ieb.views.helpers_notificacao.enviar_email_notificacao (caminho real)
+        - ieb.views.helpers.enviar_email_notificacao (guarda: desde a D4 o hub
+          não importa mais a função; se alguém reintroduzir a chamada pelo
+          hub, T2 passa a contar 2 envios e falha)
         """
         mock = MagicMock(**kwargs)
         with patch('ieb.views.helpers_notificacao.enviar_email_notificacao', mock):
