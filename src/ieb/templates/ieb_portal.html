@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Portal IEB</title>
   <link rel="stylesheet" href="{% static 'ieb/css/estilo.css' %}">
+  <link rel="stylesheet" href="{% static 'ieb/css/mensagens.css' %}">
   <style>
     body { background: #f5f5f5; margin: 0; padding: 0; color: #333; }
     .ieb-portal-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 2rem; background: #fff; border-bottom: 1px solid #e5e5e5; }
@@ -33,6 +34,7 @@
   </header>
 
   <main class="ieb-portal-main">
+    {% include "includes/mensagens.html" %}
     <div class="ieb-portal-grid">
       <article class="ieb-portal-card">
         <h2>Formulário Danida</h2>

@@ -7,9 +7,11 @@
   <title>Registro — {{ atividade_registro.atividade.nome }}</title>
   <link rel="stylesheet" href="{% static 'ieb/css/detalhe.css' %}">
   <link rel="stylesheet" href="{% static 'ieb/css/monitoramento.css' %}">
+  <link rel="stylesheet" href="{% static 'ieb/css/mensagens.css' %}">
 </head>
 <body>
 <div class="page-wrapper">
+{% include "includes/mensagens.html" %}
 
 <!-- ETAPA 1 — IDENTIFICAÇÃO -->
 <section class="card step-card step-ident">
