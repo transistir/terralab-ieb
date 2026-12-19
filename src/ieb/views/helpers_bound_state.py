@@ -177,7 +177,8 @@ def _build_bound_state_from_instance(registro):
             # dado órfão e o prefixo antigo (`indicadores_None`) é mais honesto.
             if isinstance(obj, Pessoas):
                 return 'indicadores_-999'
-            return f'indicadores_{obj.indicador_id}'
+            # Ambos FKs nulos fora de Pessoas: dado órfão, mantém o prefixo legado.
+            return 'indicadores_None'
 
         for p in Pessoas.objects.filter(atividade_registro=registro):
             prefix = _prefix(p)
