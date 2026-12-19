@@ -199,3 +199,44 @@ class NotificacaoFinalizacaoCaminhosTest(NotificacaoFixtureMixin, TestCase):
                 self.rascunho.status, AtividadeRegistro.STATUS_RASCUNHO)
             envio.assert_not_called()
             self.assertIsNone(self.rascunho.notificacao_enviada_em)
+
+    # ─── T13 (Greptile P1): rebuild de rascunho inválido preserva marcador ───
+
+    def test_reabrir_salvar_rascunho_invalido_preserva_marcador(self):
+        """T13: reabrir + salvar_rascunho inválido + finalizar = 1 e-mail.
+
+        Greptile P1: ValueError em form.save(commit=False) reconstrói a
+        instance com notificacao_enviada_em=None; o save() gravava todos os
+        campos e apagava o marcador — o finalizar seguinte reenviava.
+        """
+        self.client.force_login(self.autor)
+        with self._mock_envio() as envio:
+            # 1) finalizar → notifica e marca
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(self._url_finalizar(), HTTP_HOST='localhost')
+            self.assertEqual(envio.call_count, 1)
+            self.rascunho.refresh_from_db()
+            self.assertIsNotNone(self.rascunho.notificacao_enviada_em)
+            # 2) reabrir → volta a rascunho, marcador intacto
+            r = self.client.post(self._url_reabrir(), HTTP_HOST='localhost')
+            self.assertEqual(r.status_code, 302)
+            self.rascunho.refresh_from_db()
+            self.assertEqual(
+                self.rascunho.status, AtividadeRegistro.STATUS_RASCUNHO)
+            # 3) salvar_rascunho com e-mail inválido (ValueError → rebuild)
+            payload = dict(self.PAYLOAD_FINALIZAR_V2)
+            payload['submit_action'] = 'salvar_rascunho'
+            payload['email_organizacao'] = 'nao-e-email'
+            r = self.client.post(
+                reverse('atividade_registro_editar',
+                        kwargs={'pk': self.rascunho.pk}),
+                data=payload, HTTP_HOST='localhost',
+            )
+            self.assertEqual(r.status_code, 200)
+            self.rascunho.refresh_from_db()
+            self.assertIsNotNone(
+                self.rascunho.notificacao_enviada_em)
+            # 4) finalizar de novo → ainda 1 envio no total
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(self._url_finalizar(), HTTP_HOST='localhost')
+            self.assertEqual(envio.call_count, 1)
