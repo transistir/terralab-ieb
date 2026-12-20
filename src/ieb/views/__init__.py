@@ -52,3 +52,4 @@ from .dashboard import (  # noqa: F401
     _build_pie_chart,
 )
 from .entidades import *  # noqa: F401, F403
+from .midia_protegida import *  # noqa: F401, F403

@@ -62,7 +62,6 @@ services:
     volumes:
       - ./docker/nginx/10-generate-nginx-conf.sh:/docker-entrypoint.d/10-generate-nginx-conf.sh:ro
       - static:/app/staticfiles:ro
-      - media:/app/media:ro
       - certbot-www:/var/www/certbot:ro
     depends_on:
       - django
