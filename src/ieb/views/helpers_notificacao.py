@@ -61,7 +61,7 @@ def _contexto_pdf(registro):
     }
 
 
-def _gerar_pagina_listas(registro, url):
+def _gerar_pagina_listas(url):
     """Fechamento do passo B: página "Listas de presença" (D3/D5)."""
     def gerar_pagina(itens):
         contexto = {
@@ -100,7 +100,7 @@ def _pdf_completo(registro, url):
     if not itens:
         return base, itens
     anexo = compor_anexo(
-        base, itens, _gerar_pagina_listas(registro, url), limite)
+        base, itens, _gerar_pagina_listas(url), limite)
     return anexo, itens
 
 
@@ -151,7 +151,8 @@ def enviar_email_notificacao(atividade_registro_id, email_organizacao):
         'equipe_projeto__equipe',
     ).get(id=atividade_registro_id)
     email_do_autor = politica.email_autor(registro)
-    avisos = politica.destinatarios_aviso(email_organizacao, email_do_autor)
+    avisos = politica.destinatarios_aviso(
+        email_organizacao, email_do_autor, registro.pk)
     if not email_do_autor and not avisos:
         logger.info(
             'Registro pk=%s: sem destinatário para notificar; nenhum '

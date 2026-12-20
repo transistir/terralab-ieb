@@ -1,9 +1,11 @@
-"""Issue #63.2 — destinatários por perfil (P1–P15 do plano v3 §5-A).
+"""Issue #63.2 — destinatários por perfil (P1–P17 do plano v3 §5-A).
 
 Autor com e-mail válido na conta recebe o PDF completo; `email_organizacao`
 e `MONITORING_EMAIL` recebem só o aviso institucional (sem anexo, texto
 fixo, com link). Deduplicação por chave sem caixa nem espaços.
 """
+import logging
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
@@ -282,3 +284,49 @@ class NotificacaoPorPerfilTest(MidiaTempMixin, NotificacaoFixtureMixin,
         """P15: corpo do autor traz o link de acesso com DOMAIN."""
         _, _, mock_be = self._notificar()
         self.assertIn(self._url_acesso(), _mensagens(mock_be)[0].body)
+
+    # ─── P16 (senior item 9 + co-review item 6) ───
+
+    def test_monitoring_email_invalido_descartado_com_warning(self):
+        """P16: MONITORING_EMAIL inválido → WARNING sem endereço e o fluxo
+        segue para autor e digitado; nenhum log contém endereço."""
+        with override_settings(MONITORING_EMAIL='a@x.org,b@y.org'):
+            with self.assertLogs('ieb', level='INFO') as logs:
+                _, _, mock_be = self._notificar()
+        formatador = logging.Formatter()
+        avisos = [r for r in logs.records
+                  if r.levelno == logging.WARNING
+                  and 'MONITORING_EMAIL' in r.getMessage()]
+        self.assertEqual(len(avisos), 1)
+        self.assertEqual(
+            avisos[0].getMessage(),
+            'MONITORING_EMAIL inválido; aviso de monitoramento não enviado')
+        for registro in logs.records:
+            self.assertNotIn('@', formatador.format(registro))
+        msgs = _mensagens(mock_be)
+        self.assertEqual([m.to for m in msgs],
+                         [['autor-notif@ieb.org'], ['org@parceiro.org']])
+        self.assertTrue(msgs[0].attachments)
+        for msg in msgs[1:]:
+            self.assertEqual(msg.attachments, [])
+
+    # ─── P17 (senior item 6) ───
+
+    def test_digitado_invalido_loga_info_com_pk(self):
+        """P17: digitado inválido é descartado com INFO contendo o pk,
+        sem o endereço e sem o valor digitado."""
+        AtividadeRegistro.objects.filter(pk=self.rascunho.pk).update(
+            email_organizacao='nao-e-email')
+        with self.assertLogs('ieb', level='INFO') as logs:
+            _, _, mock_be = self._notificar()
+        infos = [r for r in logs.records
+                 if r.levelno == logging.INFO
+                 and 'digitado' in r.getMessage()]
+        self.assertEqual(len(infos), 1)
+        mensagem = infos[0].getMessage()
+        self.assertIn(f'pk={self.rascunho.pk}', mensagem)
+        self.assertNotIn('@', mensagem)
+        self.assertNotIn('nao-e-email', mensagem)
+        msgs = _mensagens(mock_be)
+        self.assertEqual([m.to for m in msgs], [['autor-notif@ieb.org']])
+        self.assertTrue(msgs[0].attachments)

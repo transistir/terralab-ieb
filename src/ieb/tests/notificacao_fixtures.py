@@ -10,7 +10,6 @@ import io
 import json
 import os
 import random
-import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -164,6 +163,33 @@ def _patch_backend():
         yield mock_be
 
 
+@contextlib.contextmanager
+def _gerar_pdf_com_enchimento(enchimento):
+    """Invólucro: página de listas real + página de enchimento (pypdf).
+
+    O `gerar_pdf` do binding real continua sendo chamado; só a página
+    "Listas de presença" sai com uma página extra, para o estouro vir
+    da página e da mescla (cenários X10/X11/X14 do limite).
+    """
+    from ieb.views.helpers_utils import gerar_pdf as gerar_pdf_real
+
+    def wrapper(template_src, context_dict):
+        pdf = gerar_pdf_real(template_src, context_dict)
+        if template_src == 'atividade_registro_pdf_listas.html':
+            from pypdf import PdfReader, PdfWriter
+            writer = PdfWriter()
+            writer.append(PdfReader(io.BytesIO(pdf)))
+            writer.append(PdfReader(io.BytesIO(enchimento)))
+            saida = io.BytesIO()
+            writer.write(saida)
+            pdf = saida.getvalue()
+        return pdf
+
+    with patch('ieb.views.helpers_notificacao.gerar_pdf',
+               side_effect=wrapper):
+        yield
+
+
 class BackendParcial:
     """Backend falso: entrega as `entregar` primeiras mensagens e levanta."""
 
@@ -240,6 +266,23 @@ def png_ruido(largura, altura, semente=42):
     buf = io.BytesIO()
     img.save(buf, format='PNG')
     return buf.getvalue()
+
+
+def _bloco_pdf_de_imagem(bytes_imagem):
+    """PDF (Pillow → pypdf round-trip) de 1 página a partir da imagem."""
+    from PIL import Image, ImageOps
+    from pypdf import PdfReader, PdfWriter
+    img = Image.open(io.BytesIO(bytes_imagem))
+    img.load()
+    img = ImageOps.exif_transpose(img).convert('RGB')
+    buf = io.BytesIO()
+    img.save(buf, 'PDF',
+             resolution=max(72, img.width / 8.27, img.height / 11.69))
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(buf.getvalue())))
+    saida = io.BytesIO()
+    writer.write(saida)
+    return saida.getvalue()
 
 
 def jpeg_solido(largura=400, altura=300):

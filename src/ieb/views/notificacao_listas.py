@@ -13,6 +13,7 @@ O limite só decide a incorporação (R1): o relatório base e, havendo
 listas, a página, saem sempre — mesmo acima do limite. Sem listas, o
 anexo é o próprio base, sem passar pelo pypdf (R3, decidido no caller).
 """
+import contextlib
 import logging
 import os
 from io import BytesIO
@@ -21,6 +22,8 @@ from PIL import Image, ImageOps
 from pypdf import PdfReader, PdfWriter
 
 logger = logging.getLogger(__name__)
+
+_NIVEL_MUDO_PYPDF = logging.CRITICAL + 1
 
 INCORPORADA = 'ok'
 ILEGIVEL = 'ilegivel'
@@ -51,16 +54,36 @@ def _classificar(bytes_arquivo):
     return None
 
 
+@contextlib.contextmanager
+def _sem_diagnosticos_pypdf():
+    """Suprime os diagnósticos de log do pypdf (D9, co-review 63.2).
+
+    O pypdf registra o conteúdo do arquivo em seus próprios avisos (ex.:
+    `invalid pdf header: b'a@b.c'`), que escapariam da sanitização deste
+    módulo durante o processamento de arquivo não confiável. Só os
+    registros do pypdf (e submódulos) são calados; os WARNINGs
+    sanitizados daqui (pk + código) continuam. Nível restaurado ao sair.
+    """
+    raiz = logging.getLogger('pypdf')
+    nivel_anterior = raiz.level
+    raiz.setLevel(_NIVEL_MUDO_PYPDF)
+    try:
+        yield
+    finally:
+        raiz.setLevel(nivel_anterior)
+
+
 def _bloco_pdf(bytes_arquivo):
     """Round-trip pypdf do PDF legível e não cifrado → bytes validados."""
-    reader = PdfReader(BytesIO(bytes_arquivo))
-    if reader.is_encrypted:
-        raise ValueError('PDF cifrado não é incorporado')
-    writer = PdfWriter()
-    writer.append(reader)
-    saida = BytesIO()
-    writer.write(saida)
-    return saida.getvalue()
+    with _sem_diagnosticos_pypdf():
+        reader = PdfReader(BytesIO(bytes_arquivo))
+        if reader.is_encrypted:
+            raise ValueError('PDF cifrado não é incorporado')
+        writer = PdfWriter()
+        writer.append(reader)
+        saida = BytesIO()
+        writer.write(saida)
+        return saida.getvalue()
 
 
 def _bloco_imagem(bytes_arquivo):
@@ -112,8 +135,9 @@ def preparar_listas(registro, restante):
             _logar_recusa(item, registro.pk, EXCEDE_LIMITE)
             continue
         try:
-            bytes_arquivo = lista.arquivo.read()
-        except OSError:
+            with lista.arquivo.open('rb') as arquivo:
+                bytes_arquivo = arquivo.read()
+        except (OSError, ValueError):
             item['situacao'] = ILEGIVEL
             _logar_recusa(item, registro.pk, ILEGIVEL)
             continue
@@ -143,12 +167,13 @@ def preparar_listas(registro, restante):
 
 def mesclar_pdfs(partes):
     """Mescla as partes (bytes PDF) com `PdfWriter.append` → bytes."""
-    writer = PdfWriter()
-    for parte in partes:
-        writer.append(PdfReader(BytesIO(parte)))
-    saida = BytesIO()
-    writer.write(saida)
-    return saida.getvalue()
+    with _sem_diagnosticos_pypdf():
+        writer = PdfWriter()
+        for parte in partes:
+            writer.append(PdfReader(BytesIO(parte)))
+        saida = BytesIO()
+        writer.write(saida)
+        return saida.getvalue()
 
 
 def compor_anexo(base, itens, gerar_pagina, limite):

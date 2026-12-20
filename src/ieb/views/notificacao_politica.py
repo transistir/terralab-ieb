@@ -8,6 +8,7 @@ Quem recebe o quê:
   institucional cada, sem anexo e sem nenhum dado do registro;
 - o link do aviso exige login e papel no projeto (rota de acesso).
 """
+import logging
 import re
 import unicodedata
 
@@ -15,6 +16,8 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
 from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 ASSUNTO_AUTOR = (
     'TerraLab: relatório do seu registro de atividade (confidencial)')
@@ -47,15 +50,29 @@ def email_autor(registro):
     return normalizar_email(registro.usuario.email)
 
 
-def destinatarios_aviso(email_organizacao, email_do_autor):
-    """[digitado, monitor] normalizados, deduplicados e sem o autor (P5)."""
+def destinatarios_aviso(email_organizacao, email_do_autor, registro_pk=None):
+    """[digitado, monitor] normalizados, deduplicados e sem o autor (P5).
+
+    Configuração ruim não derruba o envio: o digitado inválido (não
+    vazio) é descartado com INFO com o pk e o MONITORING_EMAIL inválido
+    com WARNING — sempre sem o endereço no log (D9, revisão 63.2).
+    Vazio = não configurado, sem log.
+    """
+    digitado = normalizar_email(email_organizacao)
+    if digitado is None and (email_organizacao or '').strip():
+        logger.info(
+            'Registro pk=%s: e-mail digitado inválido; aviso institucional '
+            'não enviado', registro_pk)
+    monitor_bruto = getattr(settings, 'MONITORING_EMAIL', None)
+    monitor = normalizar_email(monitor_bruto)
+    if monitor is None and (monitor_bruto or '').strip():
+        logger.warning(
+            'MONITORING_EMAIL inválido; aviso de monitoramento não enviado')
     chave_do_autor = (
         chave_email(email_do_autor) if email_do_autor else None)
     vistos = set()
     destinos = []
-    for bruto in (email_organizacao,
-                  getattr(settings, 'MONITORING_EMAIL', None)):
-        email = normalizar_email(bruto)
+    for email in (digitado, monitor):
         if email is None:
             continue
         chave = chave_email(email)

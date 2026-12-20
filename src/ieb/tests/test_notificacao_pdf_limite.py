@@ -7,7 +7,6 @@ enchimento, para o estouro vir só da página e da mescla.
 """
 import contextlib
 import logging
-from io import BytesIO
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
@@ -18,6 +17,8 @@ from ieb.views.helpers_utils import gerar_pdf as gerar_pdf_real
 from .notificacao_fixtures import (
     MidiaTempMixin,
     NotificacaoFixtureMixin,
+    _bloco_pdf_de_imagem,
+    _gerar_pdf_com_enchimento,
     _mensagens,
     _patch_backend,
     anexo_do_autor,
@@ -25,27 +26,9 @@ from .notificacao_fixtures import (
     pdf_com_texto,
     png_ruido,
     texto_pdf,
-    textos_paginas,
 )
 
 LISTA1_TXT = 'LISTA-PDF-7Q3'
-
-
-def _bloco_pdf_de_imagem(bytes_imagem):
-    """PDF (Pillow → pypdf round-trip) de 1 página a partir da imagem."""
-    from PIL import Image, ImageOps
-    from pypdf import PdfReader, PdfWriter
-    img = Image.open(BytesIO(bytes_imagem))
-    img.load()
-    img = ImageOps.exif_transpose(img).convert('RGB')
-    buf = BytesIO()
-    img.save(buf, 'PDF',
-             resolution=max(72, img.width / 8.27, img.height / 11.69))
-    writer = PdfWriter()
-    writer.append(PdfReader(BytesIO(buf.getvalue())))
-    saida = BytesIO()
-    writer.write(saida)
-    return saida.getvalue()
 
 
 @override_settings(DOMAIN='terra.exemplo.org', USE_HTTPS=True,
@@ -74,26 +57,6 @@ class NotificacaoPdfLimiteTest(MidiaTempMixin, NotificacaoFixtureMixin,
             len(enchimento), 5 * len(bytes_png),
             'pré-condição do cenário: enchimento ≥ 5× a lista 2')
         return enchimento
-
-    @contextlib.contextmanager
-    def _gerar_pdf_com_enchimento(self, enchimento):
-        """Invólucro: página de listas real + página de enchimento (pypdf)."""
-        from pypdf import PdfReader, PdfWriter
-
-        def wrapper(template_src, context_dict):
-            pdf = gerar_pdf_real(template_src, context_dict)
-            if template_src == 'atividade_registro_pdf_listas.html':
-                writer = PdfWriter()
-                writer.append(PdfReader(BytesIO(pdf)))
-                writer.append(PdfReader(BytesIO(enchimento)))
-                saida = BytesIO()
-                writer.write(saida)
-                pdf = saida.getvalue()
-            return pdf
-
-        with patch('ieb.views.helpers_notificacao.gerar_pdf',
-                   side_effect=wrapper):
-            yield
 
     # ─── X6 ───
 
@@ -129,13 +92,13 @@ class NotificacaoPdfLimiteTest(MidiaTempMixin, NotificacaoFixtureMixin,
     def test_pagina_e_mescla_estouram_remove_ultima_lista(self):
         """X10: página+mescla estouram → a lista de maior pk sai (2ª vez)."""
         enchimento = self._criar_cenario_enchimento()
-        with self._gerar_pdf_com_enchimento(enchimento):
+        with _gerar_pdf_com_enchimento(enchimento):
             resultado1, mock_be1 = self._notificar(limite=10 ** 9)
             n = len(anexo_do_autor(mock_be1))
             texto1 = texto_pdf(anexo_do_autor(mock_be1))
         self.assertIn('2 incorporada(s)', texto1)
         self.assertIs(resultado1, True)
-        with self._gerar_pdf_com_enchimento(enchimento):
+        with _gerar_pdf_com_enchimento(enchimento):
             with self.assertLogs('ieb.views.notificacao_listas',
                                  level='WARNING') as logs:
                 _, mock_be2 = self._notificar(limite=n - 1)
@@ -161,14 +124,14 @@ class NotificacaoPdfLimiteTest(MidiaTempMixin, NotificacaoFixtureMixin,
         """X11: len(anexo) == limite passa; L−1 derruba ao menos uma."""
         enchimento = self._criar_cenario_enchimento()
         tamanhos = []
-        with self._gerar_pdf_com_enchimento(enchimento):
+        with _gerar_pdf_com_enchimento(enchimento):
             for _ in range(2):
                 _, mock_be = self._notificar(limite=10 ** 9)
                 tamanhos.append(len(anexo_do_autor(mock_be)))
         self.assertEqual(
             tamanhos[0], tamanhos[1], 'gerador de PDF não determinístico')
         n = tamanhos[0]
-        with self._gerar_pdf_com_enchimento(enchimento):
+        with _gerar_pdf_com_enchimento(enchimento):
             _, mock_be = self._notificar(limite=n)
             texto_n = texto_pdf(anexo_do_autor(mock_be))
             self.assertEqual(len(anexo_do_autor(mock_be)), n)
