@@ -14,8 +14,11 @@ listas, a página, saem sempre — mesmo acima do limite. Sem listas, o
 anexo é o próprio base, sem passar pelo pypdf (R3, decidido no caller).
 """
 import contextlib
+import contextvars
 import logging
 import os
+import sys
+import threading
 from io import BytesIO
 
 from PIL import Image, ImageOps
@@ -23,7 +26,58 @@ from pypdf import PdfReader, PdfWriter
 
 logger = logging.getLogger(__name__)
 
-_NIVEL_MUDO_PYPDF = logging.CRITICAL + 1
+_profundidade_supressao = contextvars.ContextVar('supressao_pypdf', default=0)
+
+
+class _FiltroSilencioPypdf(logging.Filter):
+    """Descarta registros de loggers `pypdf*` com a supressão ativa.
+
+    Consulta a profundidade de aninhamento em `contextvars.ContextVar` —
+    isolada por thread/tarefa. Nunca muta nível global: threads
+    concorrentes não se afetam e sair do contexto não precisa restaurar
+    nada (co-review 63.2, BLOCKER).
+    """
+
+    def filter(self, record):
+        if _profundidade_supressao.get() == 0:
+            return True
+        nome = record.name
+        return not (nome == 'pypdf' or nome.startswith('pypdf.'))
+
+
+_filtro_silencio_pypdf = _FiltroSilencioPypdf()
+
+_trava_instalacao = threading.Lock()
+
+
+def _loggers_pypdf():
+    """Nomes presentes do namespace pypdf que podem emitir registros.
+
+    `sys.modules` cobre os módulos do pypdf já importados (o logger tem o
+    mesmo nome do módulo — `logger_warning` faz `getLogger(__name__)` do
+    chamador); `loggerDict` cobre loggers criados sob `pypdf` sem módulo
+    visível correspondente.
+    """
+    nomes = {nome for nome in sys.modules
+             if nome == 'pypdf' or nome.startswith('pypdf.')}
+    nomes.update(nome for nome in list(logging.Logger.manager.loggerDict)
+                 if nome == 'pypdf' or nome.startswith('pypdf.'))
+    return nomes
+
+
+def _instalar_filtro_silencio_pypdf():
+    """Instala o filtro em TODOS os loggers `pypdf*` (idempotente).
+
+    Filtros de logger NÃO propagam pela hierarquia: cada logger do
+    namespace precisa do seu. Reavalia a cada entrada do contexto, então
+    módulo importado depois também fica coberto na próxima entrada.
+    """
+    with _trava_instalacao:
+        for nome in sorted(_loggers_pypdf()):
+            log = logging.getLogger(nome)
+            if _filtro_silencio_pypdf not in log.filters:
+                log.addFilter(_filtro_silencio_pypdf)
+
 
 INCORPORADA = 'ok'
 ILEGIVEL = 'ilegivel'
@@ -60,17 +114,20 @@ def _sem_diagnosticos_pypdf():
 
     O pypdf registra o conteúdo do arquivo em seus próprios avisos (ex.:
     `invalid pdf header: b'a@b.c'`), que escapariam da sanitização deste
-    módulo durante o processamento de arquivo não confiável. Só os
-    registros do pypdf (e submódulos) são calados; os WARNINGs
-    sanitizados daqui (pk + código) continuam. Nível restaurado ao sair.
+    módulo durante o processamento de arquivo não confiável. Um filtro
+    próprio, idempotente nos loggers `pypdf*`, descarta só registros
+    desses loggers enquanto o contexto está ativo; a profundidade vive em
+    `contextvars.ContextVar` — reentrante e isolada por thread/tarefa,
+    sem tocar nível global nenhum (BLOCKER do co-review 63.2). Fora do
+    contexto o filtro deixa passar; os WARNINGs sanitizados daqui
+    (pk + código) continuam sempre.
     """
-    raiz = logging.getLogger('pypdf')
-    nivel_anterior = raiz.level
-    raiz.setLevel(_NIVEL_MUDO_PYPDF)
+    _instalar_filtro_silencio_pypdf()
+    token = _profundidade_supressao.set(_profundidade_supressao.get() + 1)
     try:
         yield
     finally:
-        raiz.setLevel(nivel_anterior)
+        _profundidade_supressao.reset(token)
 
 
 def _bloco_pdf(bytes_arquivo):
