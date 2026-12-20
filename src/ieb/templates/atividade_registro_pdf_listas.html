@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Listas de presença</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 18mm 16mm 18mm 16mm;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            font-size: 10px;
+            color: #333;
+            line-height: 1.5;
+        }
+        .section-title {
+            background-color: #8c4a10;
+            color: #fff;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 3px 8px;
+            margin-bottom: 3px;
+        }
+        .listas-table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+        .listas-table td, .listas-table th {
+            border: 1px solid #e0d8d0;
+            padding: 3px 6px;
+            font-size: 9px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .listas-table th { background: #fde8d0; color: #8c4a10; }
+        .totais { font-size: 9px; margin-top: 3mm; }
+        .link-listas { font-size: 9px; margin-top: 2mm; color: #3949ab; }
+    </style>
+</head>
+<body>
+
+{% include "atividade_registro_pdf_aviso.html" %}
+
+<!-- ── PÁGINA DE LISTAS DE PRESENÇA ───────────────────────────── -->
+<p class="section-title">Listas de presença</p>
+<table class="listas-table">
+    <tr>
+        <th>Lista nº</th>
+        <th>Arquivo</th>
+        <th>Situação</th>
+    </tr>
+    {% for item in itens %}
+    <tr>
+        <td>{{ item.numero }}</td>
+        <td>{{ item.arquivo }}</td>
+        <td>{{ item.situacao }}</td>
+    </tr>
+    {% endfor %}
+</table>
+
+<p class="totais">Totais: {{ total_incorporadas }} incorporada(s) · {{ total_nao_incorporadas }} não incorporada(s)</p>
+
+{% if total_nao_incorporadas > 0 %}
+<p class="link-listas">As listas não incorporadas estão disponíveis no sistema: {{ url_acesso }}</p>
+{% endif %}
+
+</body>
+</html>

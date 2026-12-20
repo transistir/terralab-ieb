@@ -18,9 +18,7 @@
 <div class="section">
     <div class="section-title">Listas de Presença</div>
     <div class="section-body">
-        {% for lista in listas_presenca %}
-        <div class="file-item">{{ lista.arquivo.name }}</div>
-        {% endfor %}
+        <div class="file-item">{{ listas_presenca|length }} lista(s) de presença — conteúdo na seção "Listas de presença" ao final deste relatório</div>
     </div>
 </div>
 {% endif %}

@@ -180,8 +180,11 @@
 
 <!-- Rodapé -->
 <div id="page-footer">
-    Gerado automaticamente pelo sistema TerraLab · {{ atividade_registro.data_inicio|date:"d/m/Y" }}
+    Gerado automaticamente pelo sistema TerraLab · {{ atividade_registro.data_inicio|date:"d/m/Y" }} · Confidencial — não repasse este arquivo
 </div>
+
+<!-- ── AVISO DE CONFIDENCIALIDADE ─────────────────────────────── -->
+{% include "atividade_registro_pdf_aviso.html" %}
 
 <!-- ── TÍTULO ─────────────────────────────────────────────────── -->
 <p class="main-title">{{ atividade_registro.atividade.nome }}</p>

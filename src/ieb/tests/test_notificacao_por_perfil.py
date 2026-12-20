@@ -16,8 +16,9 @@ from .notificacao_fixtures import (
     DESCRICAO_FINALIZAVEL,
     NotificacaoFixtureMixin,
     MidiaTempMixin,
-    _patch_envio,
     _mensagens,
+    _patch_backend,
+    _patch_envio,
     aviso_esperado,
     criar_lista,
 )
@@ -86,12 +87,19 @@ class NotificacaoPorPerfilTest(MidiaTempMixin, NotificacaoFixtureMixin,
     # ─── P4 ───
 
     def test_avisos_sem_pii(self):
-        """P4: aviso (org e monitor) não leva projeto, atividade, pessoas."""
+        """P4: aviso (org e monitor) não leva projeto, atividade, pessoas.
+
+        Usa o EmailBackend falso com `gerar_pdf` real: havendo lista, o
+        passo B da D5 mescla páginas reais — o mock do `gerar_pdf` (dos
+        demais P) não sustenta o pipeline do anexo.
+        """
         with override_settings(MONITORING_EMAIL='monitor@ieb.org'):
             AtividadeRegistro.objects.filter(pk=self.rascunho.pk).update(
                 local='Aldeia Marcador')
             criar_lista(self.rascunho, 'presenca_Fulano.pdf', b'%PDF-1.4 x')
-            _, _, mock_be = self._notificar()
+            self._finalizar_registro()
+            with _patch_backend() as mock_be:
+                notificar_finalizacao(self.rascunho.pk)
         equipe_nome = self.rascunho.equipe_projeto.equipe.nome
         proibidos = [
             self.projeto.nome, self.projeto.nome_fant, self.atv.nome,
@@ -119,7 +127,7 @@ class NotificacaoPorPerfilTest(MidiaTempMixin, NotificacaoFixtureMixin,
         _, _, mock_be = self._notificar()
         msgs = _mensagens(mock_be)
         self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0].to, ['Autor-Notif@IEB.org'])
+        self.assertEqual(msgs[0].to, ['autor-notif@ieb.org'])
         self.assertTrue(msgs[0].attachments)
 
     # ─── P6 ───
@@ -131,10 +139,14 @@ class NotificacaoPorPerfilTest(MidiaTempMixin, NotificacaoFixtureMixin,
         with override_settings(MONITORING_EMAIL='org@parceiro.org'):
             _, _, mock_be = self._notificar()
         msgs = _mensagens(mock_be)
-        self.assertEqual(len(msgs), 1)
-        self.assertEqual(len(msgs[0].to), 1)
-        self.assertEqual(msgs[0].to, ['org@parceiro.org'])
-        self.assertEqual(msgs[0].attachments, [])
+        self.assertEqual(len(msgs), 2)
+        self.assertEqual(msgs[0].to, ['autor-notif@ieb.org'])
+        self.assertTrue(msgs[0].attachments)
+        avisos = [m for m in msgs[1:]]
+        self.assertEqual(len(avisos), 1)
+        # D2: dedup pela chave, mas o destino mantém a grafia do 1º (digitado)
+        self.assertEqual(avisos[0].to, ['ORG@parceiro.org'])
+        self.assertEqual(avisos[0].attachments, [])
 
     # ─── P7 ───
 

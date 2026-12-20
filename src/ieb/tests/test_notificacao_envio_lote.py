@@ -36,24 +36,26 @@ class NotificacaoEnvioLoteTest(NotificacaoFixtureMixin, TestCase):
         return f'https://{dominio}/ieb/atividade/{self.rascunho.pk}/acesso/'
 
     def _notificar_com_erro(self, dominio):
-        """notificar_finalizacao com DOMAIN inválido; devolve (res, logs)."""
+        """notificar_finalizacao com DOMAIN ruim; devolve (res, logs, mocks)."""
         self._finalizar_registro()
-        with _patch_envio() as (mock_pdf, mock_be):
-            with self.assertLogs('ieb.views.helpers_notificacao',
-                                 level='ERROR') as logs:
-                resultado = notificar_finalizacao(self.rascunho.pk)
+        with override_settings(DOMAIN=dominio):
+            with _patch_envio() as (mock_pdf, mock_be):
+                with self.assertLogs('ieb.views.helpers_notificacao',
+                                     level='ERROR') as logs:
+                    resultado = notificar_finalizacao(self.rascunho.pk)
         return resultado, mock_pdf, mock_be, logs
 
     # ─── L1 ───
 
     def test_domain_vazio_fail_closed(self):
         """L1: DOMAIN='' → exceção, nada enviado, ERROR e reserva liberada."""
-        with _patch_envio() as (mock_pdf, mock_be):
-            with self.assertRaises(ImproperlyConfigured):
-                enviar_email_notificacao(
-                    self.rascunho.pk, 'org@parceiro.org')
-            mock_pdf.assert_not_called()
-            mock_be.assert_not_called()
+        with override_settings(DOMAIN=''):
+            with _patch_envio() as (mock_pdf, mock_be):
+                with self.assertRaises(ImproperlyConfigured):
+                    enviar_email_notificacao(
+                        self.rascunho.pk, 'org@parceiro.org')
+                mock_pdf.assert_not_called()
+                mock_be.assert_not_called()
         resultado, mock_pdf, mock_be, logs = self._notificar_com_erro('')
         self.assertIs(resultado, False)
         mock_pdf.assert_not_called()
@@ -77,12 +79,13 @@ class NotificacaoEnvioLoteTest(NotificacaoFixtureMixin, TestCase):
         for dominio in invalidos:
             with self.subTest(dominio=dominio):
                 self._zerar_reserva()
-                with _patch_envio() as (mock_pdf, mock_be):
-                    with self.assertRaises(ImproperlyConfigured):
-                        enviar_email_notificacao(
-                            self.rascunho.pk, 'org@parceiro.org')
-                    mock_pdf.assert_not_called()
-                    mock_be.assert_not_called()
+                with override_settings(DOMAIN=dominio):
+                    with _patch_envio() as (mock_pdf, mock_be):
+                        with self.assertRaises(ImproperlyConfigured):
+                            enviar_email_notificacao(
+                                self.rascunho.pk, 'org@parceiro.org')
+                        mock_pdf.assert_not_called()
+                        mock_be.assert_not_called()
                 resultado, mock_pdf, mock_be, logs = \
                     self._notificar_com_erro(dominio)
                 self.assertIs(resultado, False)
