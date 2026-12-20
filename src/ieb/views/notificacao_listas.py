@@ -24,48 +24,50 @@ from pypdf import PdfReader, PdfWriter
 
 logger = logging.getLogger(__name__)
 
-_profundidade_supressao = contextvars.ContextVar('supressao_pypdf', default=0)
-
 _marca_handle = '_ieb_supressao_pypdf'
 
 
-def _e_nome_pypdf(nome):
-    """`pypdf` ou qualquer descendente `pypdf.*`."""
-    return nome == 'pypdf' or nome.startswith('pypdf.')
-
-
-def _handle_com_supressao(log, record):
-    """Substituto de `logging.Logger.handle` enquanto este módulo vive.
-
-    Todo registro passa pelo `handle` do PRÓPRIO logger de origem antes
-    de filtros e handlers — inclusive de loggers criados depois da
-    instalação. É o único ponto que cobre o namespace `pypdf*` por
-    inteiro: filtro de logger não propaga pela hierarquia (fotografar os
-    loggers existentes vaza os tardios) e o nível global nunca é mutado
-    (threads de fora não são afetadas). Sem supressão ativa NESTE
-    contexto, delega ao original sem mudar nada.
-    """
-    var = _handle_com_supressao.var_profundidade
-    if var.get() > 0 and _e_nome_pypdf(record.name):
-        return
-    _handle_com_supressao.handle_original(log, record)
-
-
 def _instalar_interceptacao_handle():
-    """Envolve `logging.Logger.handle` uma única vez (idempotente)."""
-    atual = logging.Logger.handle
-    if getattr(atual, _marca_handle, False):
-        # Reimport do módulo: wrapper já instalado; só realinhar a
-        # ContextVar para a instância atual (handle original fica).
-        atual.var_profundidade = _profundidade_supressao
-        return
-    _handle_com_supressao.handle_original = atual
-    _handle_com_supressao.var_profundidade = _profundidade_supressao
-    setattr(_handle_com_supressao, _marca_handle, True)
+    """Envolve `logging.Logger.handle` uma única vez, estável a reload.
+
+    O `handle` do PRÓPRIO logger de origem é o único ponto que cobre o
+    namespace `pypdf*` por inteiro: todo registro passa por ali antes de
+    filtros e handlers — inclusive de loggers criados depois da
+    instalação — e nenhum nível global é mutado (fotografar os loggers
+    existentes vaza os tardios; filtro de logger não propaga pela
+    hierarquia; threads de fora não são afetadas).
+
+    O wrapper é uma closure que captura o `original` e a ContextVar em
+    variáveis locais: nada é resolvido pelo nome global deste módulo —
+    que `importlib.reload`/reimport reciclam — então o wrapper nunca
+    quebra nem chama a si mesmo. A ContextVar mora no próprio wrapper
+    (`_marca_handle`); se o valor lá guardado for de fato uma
+    `contextvars.ContextVar` (um `MagicMock` não passa), é reutilizada —
+    referências antigas e novas do módulo, que coexistem após um reload,
+    compartilham a MESMA profundidade — e o `handle` não é envolvido de
+    novo.
+    """
+    original = logging.Logger.handle
+    marca = getattr(original, _marca_handle, None)
+    if isinstance(marca, contextvars.ContextVar):
+        return marca
+
+    var = contextvars.ContextVar('supressao_pypdf', default=0)
+
+    def _handle_com_supressao(log, record):
+        """Descarta registro `pypdf*` com supressão ativa NESTE contexto;
+        sem supressão aqui, delega ao original sem mudar nada."""
+        if var.get() > 0 and (record.name == 'pypdf'
+                              or record.name.startswith('pypdf.')):
+            return
+        original(log, record)
+
+    setattr(_handle_com_supressao, _marca_handle, var)
     logging.Logger.handle = _handle_com_supressao
+    return var
 
 
-_instalar_interceptacao_handle()
+_profundidade_supressao = _instalar_interceptacao_handle()
 
 
 INCORPORADA = 'ok'

@@ -1,4 +1,4 @@
-"""63.2 (re-review delta 2) — supressão de logs pypdf por Logger.handle.
+"""63.2 (re-review delta 3) — supressão de logs pypdf por Logger.handle.
 
 A interceptação mora em `logging.Logger.handle`: TODO registro de
 qualquer logger — existente ou criado DEPOIS da entrada no contexto —
@@ -26,10 +26,17 @@ namespace `pypdf*`, com captura ligada (nível fixado em WARNING pelo
   contexto, loga normalmente. A captura é ligada no pai `pypdf`
   justamente para NÃO pré-criar o tardio (`assertLogs` nele criaria o
   logger antes do contexto e fraudaria o teste).
+- R1 reload (re-revisão delta 3): `importlib.reload` do módulo não pode
+  quebrar o logging do processo — o wrapper é closure que captura
+  `original` e a ContextVar em variáveis locais (nada resolvido pelo
+  nome global do módulo, que o reload recicla), a ContextVar é
+  reaproveitada (referências antigas e novas compartilham a
+  profundidade) e o `handle` não é re-envolvido.
 
 Sincronização só com `Event` com timeout — sem sleeps frágeis. O nível
 global dos loggers `pypdf` é o canário do BLOCKER: nada aqui muta nível.
 """
+import importlib
 import logging
 import threading
 
@@ -37,14 +44,15 @@ from django.test import SimpleTestCase
 
 from pypdf.errors import PdfReadError
 
+from ieb.views import notificacao_listas
 from ieb.views.notificacao_listas import mesclar_pdfs, _sem_diagnosticos_pypdf
 
 ESPERA = 10.0  # timeout dos Event/join: falha determinística, não sleep
 
 
 class SupressaoLogsPypdfTest(SimpleTestCase):
-    """N1–N4: interceptação no handle, isolada por contexto, sem tocar
-    nível global de logging nenhum."""
+    """N1–N4, R1: interceptação no handle, isolada por contexto, estável
+    a reload, sem tocar nível global de logging nenhum."""
 
     MARCADOR = 'a@b.c'
 
@@ -248,6 +256,9 @@ class SupressaoLogsPypdfTest(SimpleTestCase):
         a logar."""
         tardio = 'pypdf.tardio'  # nome novo: nenhum logger antes do teste
         self.addCleanup(logging.Logger.manager.loggerDict.pop, tardio, None)
+        self.assertNotIn(
+            tardio, logging.Logger.manager.loggerDict,
+            'logger tardio já existia antes do contexto (premissa do teste)')
         with self.assertLogs('pypdf', level='WARNING') as captura:
             with _sem_diagnosticos_pypdf():
                 logging.getLogger(tardio).warning(
@@ -261,3 +272,86 @@ class SupressaoLogsPypdfTest(SimpleTestCase):
             self.assertTrue(
                 self._contem_marcador(captura),
                 'logger pypdf tardio ficou mudo fora do contexto')
+
+    # ─── R1 (re-revisão delta 3) ───
+
+    def test_r1_reload_reaproveita_wrapper_e_profundidade(self):
+        """R1 (BLOCKER da re-revisão delta 3): `importlib.reload` do módulo
+        não quebra o logging do processo — o wrapper instalado é closure
+        que captura `original` e a ContextVar em variáveis locais, e nada
+        dele é resolvido pelo nome global do módulo (que o reload recicla;
+        na versão anterior, TODO registro do processo levantava
+        `AttributeError` após o reload). A ContextVar é reaproveitada:
+        referências capturadas antes do reload e as novas suprimem a
+        MESMA profundidade; e o `handle` não é re-envolvido."""
+        contexto_antigo = notificacao_listas._sem_diagnosticos_pypdf
+        profundidade_antiga = notificacao_listas._profundidade_supressao
+        wrapper_antes = logging.Logger.handle
+
+        importlib.reload(notificacao_listas)
+        contexto_novo = notificacao_listas._sem_diagnosticos_pypdf
+
+        # (a) Registro de logger comum chega ao handler, sem AttributeError.
+        comum = 'ieb.teste.revisao'
+        self.addCleanup(logging.Logger.manager.loggerDict.pop, comum, None)
+        with self.assertLogs(comum, level='WARNING') as captura:
+            logging.getLogger(comum).warning('registro comum pós-reload')
+            self.assertTrue(
+                any(r.getMessage() == 'registro comum pós-reload'
+                    for r in captura.records),
+                'registro de logger comum não chegou ao handler')
+
+        # (b) Fora de contexto, o pypdf._reader loga normalmente.
+        with self.assertLogs('pypdf._reader', level='WARNING') as captura:
+            self._emitir('-reload-fora')
+            self.assertTrue(
+                self._contem_marcador(captura),
+                'logger pypdf ficou mudo após o reload')
+
+        # (c) Referência ANTIGA (pré-reload) suprime…
+        with self.assertLogs('pypdf._reader', level='WARNING') as captura:
+            with contexto_antigo():
+                self._emitir('-só-antigo')
+                self.assertFalse(
+                    self._contem_marcador(captura),
+                    'referência antiga deixou de suprimir após o reload')
+            self._emitir('-fora-antigo')
+            self.assertTrue(
+                self._contem_marcador(captura),
+                'supressão da referência antiga não termina')
+
+        # (c) …e a NOVA também; aninhadas, contam a mesma profundidade;
+        # (d) sair de tudo devolve o logging normal.
+        with self.assertLogs('pypdf._reader', level='WARNING') as captura:
+            with contexto_novo():
+                self._emitir('-só-novo')
+                self.assertFalse(
+                    self._contem_marcador(captura),
+                    'referência nova não suprime')
+                with contexto_antigo():
+                    self._emitir('-novo+antigo')
+                    self.assertFalse(
+                        self._contem_marcador(captura),
+                        'referências antiga e nova não contam a mesma '
+                        'profundidade')
+                self._emitir('-novo-ainda')
+                self.assertFalse(
+                    self._contem_marcador(captura),
+                    'sair do interno (antigo) quebrou a supressão do novo')
+            self._emitir('-fora-tudo')
+            self.assertTrue(
+                self._contem_marcador(captura),
+                'logger pypdf ficou mudo após sair dos contextos')
+
+        # Premissas estruturais da direção do fix: reload não re-envolve
+        # o handle e reaproveita a MESMA ContextVar.
+        self.assertIsNot(
+            contexto_novo, contexto_antigo,
+            'reload não reexecutou o módulo (premissa do teste)')
+        self.assertIs(
+            logging.Logger.handle, wrapper_antes,
+            'reload re-envolveu o handle (wrapper empilhado a cada reload)')
+        self.assertIs(
+            notificacao_listas._profundidade_supressao, profundidade_antiga,
+            'reload trocou a ContextVar: referências antigas e novas não '
+            'compartilham a profundidade')
