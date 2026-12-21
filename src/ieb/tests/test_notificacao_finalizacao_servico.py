@@ -14,13 +14,17 @@ from unittest.mock import patch
 from smtplib import SMTPException
 
 from django.db import DatabaseError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from ieb.models import AtividadeRegistro
 
-from .notificacao_fixtures import NotificacaoFixtureMixin
+from .notificacao_fixtures import (
+    NotificacaoFixtureMixin,
+    _mensagens,
+    _patch_envio,
+)
 
 
 def _slug_esperado(text):
@@ -31,6 +35,8 @@ def _slug_esperado(text):
     return re.sub(r'_+', '_', text).strip('_')
 
 
+@override_settings(DOMAIN='terra.exemplo.org', USE_HTTPS=True,
+                   MONITORING_EMAIL='')
 class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
     """Contrato de notificar_finalizacao: reserva, falhas e envio real."""
 
@@ -45,7 +51,8 @@ class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
     # ─── T5: falha de envio na rota não derruba e loga ERROR ───
 
     def test_falha_envio_na_rota_nao_derruba_e_registra_log(self):
-        """T5 (8a): falha SMTP → 302, finalizado, 1 ERROR com pk e traceback."""
+        """T5 (8a, D9): falha SMTP → 302, finalizado, 1 ERROR com pk e
+        classe, sem traceback e sem a mensagem da exceção."""
         self.client.force_login(self.autor)
         with self._mock_envio(side_effect=SMTPException('smtp fora')):
             with self.assertLogs('ieb.views.helpers_notificacao',
@@ -55,7 +62,8 @@ class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
                         self._url_finalizar(), HTTP_HOST='localhost')
             self.assertEqual(len(logs.records), 1)
             self.assertIn(f'pk={self.rascunho.pk}', logs.output[0])
-            self.assertIsNotNone(logs.records[0].exc_info)
+            self.assertIsNone(logs.records[0].exc_info)
+            self.assertIn('SMTPException', logs.output[0])
         self.assertEqual(r.status_code, 302)
         self.rascunho.refresh_from_db()
         self.assertEqual(
@@ -128,7 +136,8 @@ class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
             self.assertEqual(len(logs.records), 2)
             self.assertIn(f'pk={self.rascunho.pk}', logs.output[0])
             self.assertIn(f'pk={self.rascunho.pk}', logs.output[1])
-            self.assertIsNotNone(logs.records[0].exc_info)
+            self.assertIsNone(logs.records[0].exc_info)
+            self.assertIn('SMTPException', logs.output[0])
             self.assertIsNotNone(logs.records[1].exc_info)
         self.rascunho.refresh_from_db()
         self.assertIsNotNone(self.rascunho.notificacao_enviada_em)
@@ -178,23 +187,27 @@ class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
     # ─── T17 (§C): envio real pela rota sem equipe_projeto ───
 
     def test_envio_real_pela_rota_sem_equipe_projeto(self):
-        """T17: equipe_projeto=NULL → 1 send_messages e anexo sem 'None'."""
+        """T17: equipe_projeto=NULL → 2 mensagens; anexo sem 'None' no autor
+        e aviso sem anexo para o endereço digitado."""
         AtividadeRegistro.objects.filter(pk=self.rascunho.pk).update(
             equipe_projeto=None)
         self.client.force_login(self.autor)
-        with patch('ieb.views.helpers_notificacao.gerar_pdf',
-                   return_value=b'%PDF-fake'):
-            with patch('ieb.views.helpers_notificacao.EmailBackend') as mock_be:
-                with self.captureOnCommitCallbacks(execute=True):
-                    r = self.client.post(
-                        self._url_finalizar(), HTTP_HOST='localhost')
-                self.assertEqual(
-                    mock_be.return_value.send_messages.call_count, 1)
-        mensagem = mock_be.return_value.send_messages.call_args[0][0][0]
+        with _patch_envio() as (mock_pdf, mock_be):
+            with self.captureOnCommitCallbacks(execute=True):
+                r = self.client.post(
+                    self._url_finalizar(), HTTP_HOST='localhost')
+            self.assertEqual(
+                mock_be.return_value.send_messages.call_count, 1)
+        mensagens = _mensagens(mock_be)
+        self.assertEqual(len(mensagens), 2)
+        mensagem = mensagens[0]
+        self.assertEqual(mensagem.to, ['autor-notif@ieb.org'])
         nome_arquivo = mensagem.attachments[0][0]
         self.assertNotIn('None', nome_arquivo)
         self.assertTrue(nome_arquivo.endswith('_20260101.pdf'))
-        self.assertIn('org@parceiro.org', mensagem.to)
+        aviso = mensagens[1]
+        self.assertEqual(aviso.to, ['org@parceiro.org'])
+        self.assertEqual(aviso.attachments, [])
         self.assertEqual(r.status_code, 302)
         self.rascunho.refresh_from_db()
         self.assertIsNotNone(self.rascunho.notificacao_enviada_em)
@@ -206,13 +219,11 @@ class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
         from ieb.views.helpers_notificacao import enviar_email_notificacao
         AtividadeRegistro.objects.filter(pk=self.rascunho.pk).update(
             equipe_projeto=None)
-        with patch('ieb.views.helpers_notificacao.gerar_pdf',
-                   return_value=b'%PDF-fake'):
-            with patch('ieb.views.helpers_notificacao.EmailBackend') as mock_be:
-                enviar_email_notificacao(
-                    self.rascunho.pk, 'org@parceiro.org')
-                self.assertEqual(
-                    mock_be.return_value.send_messages.call_count, 1)
+        with _patch_envio() as (mock_pdf, mock_be):
+            enviar_email_notificacao(
+                self.rascunho.pk, 'org@parceiro.org')
+            self.assertEqual(
+                mock_be.return_value.send_messages.call_count, 1)
 
     # ─── T19 (guarda): com equipe, nome do PDF mantém o segmento ───
 
@@ -221,11 +232,9 @@ class NotificacaoFinalizacaoServicoTest(NotificacaoFixtureMixin, TestCase):
         from ieb.views.helpers_notificacao import enviar_email_notificacao
         slug_equipe = _slug_esperado(
             self.rascunho.equipe_projeto.equipe.nome)
-        with patch('ieb.views.helpers_notificacao.gerar_pdf',
-                   return_value=b'%PDF-fake'):
-            with patch('ieb.views.helpers_notificacao.EmailBackend') as mock_be:
-                enviar_email_notificacao(
-                    self.rascunho.pk, 'org@parceiro.org')
+        with _patch_envio() as (mock_pdf, mock_be):
+            enviar_email_notificacao(
+                self.rascunho.pk, 'org@parceiro.org')
         mensagem = mock_be.return_value.send_messages.call_args[0][0][0]
         nome_arquivo = mensagem.attachments[0][0]
         self.assertTrue(

@@ -9,6 +9,7 @@ from .views import (
     load_equipes_adicionais, load_projeto_organizacoes, load_projeto_usuarios,
     load_indicadores, load_tis,
     atividade_registro_detalhe_view,
+    atividade_registro_acesso_view,
     teste_parcerias_view, adicionar_parceria,
     adicionar_produto, adicionar_contrato,
     atualizar_estado_contrato, adicionar_lei, atualizar_situacao_lei,
@@ -41,6 +42,8 @@ urlpatterns = [
     path('load_indicadores/', load_indicadores, name='load_indicadores'),
     path('ajax/load-tis/', load_tis, name='load_tis'),
     path('atividade/<int:pk>/', atividade_registro_detalhe_view, name='atividade_registro_detalhe'),
+    # Issue #63 (63.2): entrada do link do aviso — login + papel no projeto
+    path('atividade/<int:pk>/acesso/', atividade_registro_acesso_view, name='atividade_registro_acesso'),
     # Issue #63 (63.1): mídia protegida — anexos só pela view autenticada
     path('midia/foto/<int:pk>/', midia_foto, name='midia_foto'),
     path('midia/foto/<int:pk>/miniatura/', midia_foto_miniatura, name='midia_foto_miniatura'),

@@ -26,7 +26,23 @@ __all__ = [
     'atividade_registro_detalhe_view',
     'atividade_registro_anterior',
     'atividade_registro_proximo',
+    'atividade_registro_acesso_view',
 ]
+
+
+@login_required
+def atividade_registro_acesso_view(request, pk):
+    """Issue #63 (63.2): rota de entrada do link enviado por e-mail.
+
+    Exige login (decorador) e papel no projeto (`user_pode_ver_anexos`).
+    Não serve mídia nem dados: quem pode, é redirecionado ao detalhe;
+    quem não pode, leva 403. Registro excluído → 404 (manager ativo).
+    """
+    registro = get_object_or_404(AtividadeRegistro, pk=pk)
+    if not user_pode_ver_anexos(request.user, registro):
+        return HttpResponseForbidden(
+            'Acesso restrito à equipe do projeto e a administradores.')
+    return redirect('atividade_registro_detalhe', pk=registro.pk)
 
 
 @login_required
