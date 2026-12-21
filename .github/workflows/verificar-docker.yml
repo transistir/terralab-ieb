@@ -1,0 +1,68 @@
+name: Verificar contexto Docker
+
+# O .dockerignore filtra o contexto de todo COPY/ADD do build (Issue #76).
+# Roda em todo PR para develop/main, SEM filtro de paths, para um check
+# obrigatório nunca ficar pendente. O conteúdo do container rodando é
+# coberto pela T2 (testes no container, volumes podados da varredura) e a
+# inspeção da imagem por ID pela T5.5 no servidor (plano #76). As mutações
+# abaixo exercitam as regras A (sem .dockerignore), B (árvore útil
+# excluída) e E (*.dockerignore extra) — apagar qualquer um dos laços da
+# checagem tem de virar rc=1 com a VIOLAÇÃO da regra correspondente.
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  dockerignore:
+    runs-on: ubuntu-latest
+    # Teto, não estimativa — a duração real medida no primeiro run vai no PR.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: "Contexto de build sem segredos (Issue #76)"
+        run: bash scripts/check_dockerignore.sh
+      - name: "Mutação A: sem .dockerignore a checagem tem de falhar (Issue #76)"
+        # Exit 2 aqui significa runner/builder sem Docker, sem BuildKit ou
+        # sem suporte a -o type=local: corrigir o workflow (ex.: setup do
+        # buildx fixado por SHA), não re-rodar. rc=1 sozinho não basta:
+        # pode vir de outro laço — a VIOLAÇÃO [A] tem de estar na saída.
+        run: |
+          rc=0
+          bash scripts/check_dockerignore.sh /dev/null > "$RUNNER_TEMP/mut_a.out" 2>&1 || rc=$?
+          if [ "$rc" -ne 1 ] || ! grep -q 'VIOLAÇÃO \[A\]' "$RUNNER_TEMP/mut_a.out"; then
+            echo "ERRO (Issue #76): mutação com /dev/null deveria sair com 1 e VIOLAÇÃO [A], saiu com $rc:" >&2
+            cat "$RUNNER_TEMP/mut_a.out" >&2
+            exit 1
+          fi
+      - name: "Mutação B: excluir a árvore útil tem de falhar (Issue #76)"
+        # Acrescentar `src` ao .dockerignore exclui a árvore útil inteira do
+        # contexto: só o laço da regra B percebe. Sem este passo, apagar o
+        # laço da regra B passaria verde.
+        run: |
+          rc=0
+          { cat .dockerignore; echo src; } > "$RUNNER_TEMP/b"
+          bash scripts/check_dockerignore.sh "$RUNNER_TEMP/b" > "$RUNNER_TEMP/mut_b.out" 2>&1 || rc=$?
+          if [ "$rc" -ne 1 ] || ! grep -q 'VIOLAÇÃO \[B\]' "$RUNNER_TEMP/mut_b.out"; then
+            echo "ERRO (Issue #76): mutação com 'src' deveria sair com 1 e VIOLAÇÃO [B], saiu com $rc:" >&2
+            cat "$RUNNER_TEMP/mut_b.out" >&2
+            exit 1
+          fi
+      - name: "Mutação E: *.dockerignore extra tem de falhar (Issue #76)"
+        # Um <Dockerfile>.dockerignore tem precedência sobre o da raiz no
+        # BuildKit; criar um vazio na raiz do checkout tem de virar rc=1
+        # com VIOLAÇÃO [E]. Removido na saída para não sujar o checkout.
+        run: |
+          rc=0
+          : > Dockerfile.dockerignore
+          bash scripts/check_dockerignore.sh > "$RUNNER_TEMP/mut_e.out" 2>&1 || rc=$?
+          rm -f Dockerfile.dockerignore
+          if [ "$rc" -ne 1 ] || ! grep -q 'VIOLAÇÃO \[E\]' "$RUNNER_TEMP/mut_e.out"; then
+            echo "ERRO (Issue #76): mutação com Dockerfile.dockerignore deveria sair com 1 e VIOLAÇÃO [E], saiu com $rc:" >&2
+            cat "$RUNNER_TEMP/mut_e.out" >&2
+            exit 1
+          fi

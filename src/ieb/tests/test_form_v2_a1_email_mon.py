@@ -25,7 +25,8 @@ class EmailFinalizarA1Test(TestCase):
         call_command('setup_dados_dev_danida', json=cls._tmp.name, verbosity=0)
         User = get_user_model()
         cls.user, _ = User.objects.get_or_create(
-            username='email-user', defaults={'is_active': True})
+            username='email-user',
+            defaults={'is_active': True, 'email': 'user-email@ieb.org'})
         cls.user.set_password('x'); cls.user.save()
         _vincular_usuario_equipe(cls.user)
 
@@ -45,13 +46,18 @@ class EmailFinalizarA1Test(TestCase):
         self.comp = Componente.objects.filter(projeto=self.projeto).first()
         self.atv = Atividade.objects.filter(componente__projeto=self.projeto).first()
 
-    def test_email_enviado_ao_finalizar_com_dois_destinatarios(self):
-        """T7: finalizar com submit_action='finalizar' envia email para 2 destinatários."""
+    def test_autor_recebe_completo_e_email_digitado_recebe_restrito(self):
+        """T7 (63.2): autor com e-mail recebe o PDF completo; digitado e
+        monitor recebem o aviso institucional sem anexo (3 mensagens)."""
         from django.test import override_settings
-        from unittest.mock import patch
+        from ieb.tests.notificacao_fixtures import (
+            _mensagens, _patch_envio, aviso_esperado,
+        )
 
-        with patch('ieb.views.helpers_notificacao.gerar_pdf', return_value=b'%PDF-fake'):
-            with override_settings(MONITORING_EMAIL='monitor@ieb.org'):
+        with _patch_envio() as (mock_pdf, mock_be):
+            with override_settings(DOMAIN='terra.exemplo.org',
+                                   USE_HTTPS=True,
+                                   MONITORING_EMAIL='monitor@ieb.org'):
                 payload = {
                     'projeto': str(self.projeto.pk),
                     'componente': str(self.comp.pk),
@@ -64,25 +70,46 @@ class EmailFinalizarA1Test(TestCase):
                     'submit_action': 'finalizar',
                 }
                 self.client.force_login(self.user)
-                r = self.client.post(
-                    reverse('atividade_registro_v2'),
-                    data=payload, HTTP_HOST='localhost',
-                )
-                self.assertEqual(r.status_code, 302)
+                with self.captureOnCommitCallbacks(execute=True):
+                    r = self.client.post(
+                        reverse('atividade_registro_v2'),
+                        data=payload, HTTP_HOST='localhost',
+                    )
+        self.assertEqual(r.status_code, 302)
+        novo = AtividadeRegistro.objects.latest('pk')
+        url = f'https://terra.exemplo.org/ieb/atividade/{novo.pk}/acesso/'
+        mensagens = _mensagens(mock_be)
+        self.assertEqual(len(mensagens), 3)
+        autor = mensagens[0]
+        self.assertEqual(autor.to, ['user-email@ieb.org'])
+        self.assertEqual(len(autor.attachments), 1)
+        for msg in mensagens[1:]:
+            self.assertEqual(msg.attachments, [])
+            self.assertEqual(msg.body, aviso_esperado(novo.pk, url))
+        self.assertEqual(mensagens[1].to, ['org@parceiro.org'])
+        self.assertEqual(mensagens[2].to, ['monitor@ieb.org'])
 
     def test_rascunho_nao_envia_email(self):
-        """T7: salvar_rascunho NÃO envia email (T3 + T7)."""
+        """T7: salvar_rascunho NÃO envia email (T3 + T7).
+
+        Issue #68: o alvo do patch passa a ser o binding novo
+        (helpers_notificacao) e o POST é envolvido em
+        captureOnCommitCallbacks para executar callbacks de on_commit.
+        """
         from unittest.mock import patch
-        with patch('ieb.views.helpers.enviar_email_notificacao') as mock_email:
+        with patch(
+            'ieb.views.helpers_notificacao.enviar_email_notificacao'
+        ) as mock_email:
             payload = {
                 'projeto': str(self.projeto.pk),
                 'submit_action': 'salvar_rascunho',
             }
             self.client.force_login(self.user)
-            r = self.client.post(
-                reverse('atividade_registro_v2'),
-                data=payload, HTTP_HOST='localhost',
-            )
+            with self.captureOnCommitCallbacks(execute=True):
+                r = self.client.post(
+                    reverse('atividade_registro_v2'),
+                    data=payload, HTTP_HOST='localhost',
+                )
             mock_email.assert_not_called()
 
 

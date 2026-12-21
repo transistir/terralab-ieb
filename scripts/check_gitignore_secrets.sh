@@ -116,7 +116,8 @@ fi
 SENSIVEIS=(.env .env.bak .env.bak-issue55 .env.prod.bak .env.prod.bak-20261118
            .gh_deploy_key .gh_deploy_key.pub src/.env.bak)
 VERSIONAVEIS=(.env.example scripts/check_tls_expiry.py
-              scripts/check_certbot_container.sh scripts/check_gitignore_secrets.sh)
+              scripts/check_certbot_container.sh scripts/check_gitignore_secrets.sh
+              scripts/check_dockerignore.sh)
 for f in "${SENSIVEIS[@]}" "${VERSIONAVEIS[@]}"; do
     if ! { mkdir -p "$SANDBOX/$(dirname "$f")" && : > "$SANDBOX/$f"; }; then
         echo "ERRO interno: falha ao criar $f no sandbox" >&2
@@ -193,4 +194,4 @@ done
 if [ "$VIOL" -eq 1 ]; then
     exit 1
 fi
-echo "OK (Issue #72): 8 nomes sensíveis ignorados e fora do git add -A, 4 caminhos versionáveis visíveis, nenhum sensível rastreado"
+echo "OK (Issue #72): 8 nomes sensíveis ignorados e fora do git add -A, ${#VERSIONAVEIS[@]} caminhos versionáveis visíveis, nenhum sensível rastreado"

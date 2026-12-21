@@ -1,0 +1,34 @@
+# Issue #76 — contexto = raiz: os serviços django/celery/celery-beat do
+# docker-compose.yml e o certbot do docker-compose.https.yml usam build
+# context "." e o Dockerfile copia a raiz com `COPY . .`
+# Sintaxe ≠ .gitignore: o padrão é ancorado na raiz do contexto (moby/
+# patternmatcher) — sem "/" casa SÓ na raiz; **/ é obrigatório para casar
+# em qualquer profundidade (provado pelas mutações da T3: sem **/, .env em
+# subdiretório chega ao contexto); vale a última regra que casar.
+# 1. VCS, agentes e IDE — nada em runtime lê /app/.git
+**/.git
+**/.claude
+**/.hermes
+.vscode
+.idea
+**/.DS_Store
+**/*.sw[po]
+# 2. Artefatos Python/testes do host
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+.coverage
+htmlcov
+# 3. Volumes de runtime (o django monta /app/media e /app/staticfiles)
+media
+staticfiles
+# 4. Scripts locais (espelha .gitignore:52-57), menos os usados pelos testes no container
+scripts/*
+!scripts/check_tls_expiry.py
+!scripts/check_certbot_container.sh
+# 5. Segredos e dados brutos — POR ÚLTIMO, em qualquer profundidade
+**/.env*
+**/.gh_deploy_key*
+**/*.bak*
+**/*.dump*
+**/db.sqlite3

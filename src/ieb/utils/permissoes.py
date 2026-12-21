@@ -122,6 +122,39 @@ def user_pode_ver_registro(user, registro):
     return False
 
 
+def user_pode_ver_anexos(user, registro):
+    """REGRA PROVISÓRIA (Issue #63, bloco J/Q6, 14/11/2026), válida até a
+    issue de papéis por projeto: anexos (fotos e listas de presença) são
+    visíveis para membros de uma EquipeProjeto do projeto do registro e
+    para admin.
+
+    Decisões embutidas, a confirmar com o gestor:
+    - O autor NÃO tem passe próprio: quem saiu do projeto perde o acesso
+      aos anexos, coerente com "papel no projeto". O passe do autor em
+      `user_pode_ver_registro` continua valendo para o detalhe (o autor
+      mantém 200 no próprio rascunho, mas sem os anexos).
+    - Sem herança entre projeto pai e subprojeto: vale só o projeto
+      exato do registro (o mais restritivo).
+    - `equipe_adicional` (M2M de EquipeProjeto) não é critério separado;
+      membros dessas equipes passam pela EquipeProjeto deles no projeto.
+    """
+    if not (user and user.is_authenticated):
+        return False
+    if registro.is_deleted:
+        return False
+    if not user_pode_ver_registro(user, registro):
+        return False
+    if is_admin(user):
+        return True
+    equipe = get_equipe_usuario(user)
+    if equipe is None:
+        return False
+    from ieb.models import EquipeProjeto
+
+    return EquipeProjeto.objects.filter(
+        equipe=equipe, projeto_id=registro.projeto_id).exists()
+
+
 def user_pode_criar_no_projeto(user, projeto):
     """True se o user pode criar registros no projeto.
 

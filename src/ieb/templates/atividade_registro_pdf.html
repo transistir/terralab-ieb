@@ -180,8 +180,11 @@
 
 <!-- Rodapé -->
 <div id="page-footer">
-    Gerado automaticamente pelo sistema TerraLab · {{ atividade_registro.data_inicio|date:"d/m/Y" }}
+    Gerado automaticamente pelo sistema TerraLab · {{ atividade_registro.data_inicio|date:"d/m/Y" }} · Confidencial — não repasse este arquivo
 </div>
+
+<!-- ── AVISO DE CONFIDENCIALIDADE ─────────────────────────────── -->
+{% include "atividade_registro_pdf_aviso.html" %}
 
 <!-- ── TÍTULO ─────────────────────────────────────────────────── -->
 <p class="main-title">{{ atividade_registro.atividade.nome }}</p>
@@ -248,32 +251,7 @@
 </div>
 {% endif %}
 
-<!-- ── FOTOS ──────────────────────────────────────────────────── -->
-{% if fotos %}
-<div class="section">
-    <div class="section-title">Fotos ({{ fotos|length }})</div>
-    <div class="section-body">
-        <table class="photo-table"><tr>
-            {% for foto in fotos %}
-                <td><img src="{{ foto.foto.path }}" alt="Foto {{ forloop.counter }}"></td>
-                {% if forloop.counter|divisibleby:3 %}</tr><tr>{% endif %}
-            {% endfor %}
-        </tr></table>
-    </div>
-</div>
-{% endif %}
-
-<!-- ── LISTAS DE PRESENÇA ─────────────────────────────────────── -->
-{% if listas_presenca %}
-<div class="section">
-    <div class="section-title">Listas de Presença</div>
-    <div class="section-body">
-        {% for lista in listas_presenca %}
-        <div class="file-item">{{ lista.arquivo.name }}</div>
-        {% endfor %}
-    </div>
-</div>
-{% endif %}
+{% include "atividade_registro_pdf_anexos.html" %}
 
 <!-- ── INDICADORES ───────────────────────────────────────────── -->
 {% if pessoas or organizacoes or area or fundos or planos or parcerias or produtos or contratos or leis or mobilizados or modelos %}

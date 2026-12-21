@@ -41,8 +41,11 @@ dist/
 build/
 *.egg-info/
 
-# Agent artifacts
-.claude/
+# Agent artifacts (só a skill do projeto é versionada; skills pessoais ficam ignoradas)
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/gestao-indicadores
 .hermes/
 
 # Scripts de infra local (cada dev tem paths diferentes)
@@ -52,3 +55,7 @@ scripts/*
 !scripts/check_certbot_container.sh
 # ...e a checagem de higiene do .gitignore usada pelo deploy (Issue #72)
 !scripts/check_gitignore_secrets.sh
+# ...e a checagem do contexto de build Docker (Issue #76)
+!scripts/check_dockerignore.sh
+# ...e os scripts do P0/P1 (transistir/terralab-ieb#60)
+!docker/scripts/
